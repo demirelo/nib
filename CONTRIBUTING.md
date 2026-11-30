@@ -50,6 +50,7 @@ Files can move. Check the folders if this list does not match.
 |---|---|
 | `Desktop.swift` | The menu bar app: its state, the launch, the menu and the `nib://` scheme. The files below extend the same class. |
 | `Desktop+Accessibility.swift` | Reads the text field in front. Holds the never-checked lists and the gate for apps and fields that Nib must not read. |
+| `LiveIssue.swift` | The focused field and the exact sentence a desktop suggestion can change. |
 | `Desktop+LiveChecks.swift` | The check loop: sentences, issues, underlines, snippets and completions. |
 | `Desktop+Apply.swift` | Puts a fix into the other app and confirms that it arrived. |
 | `Desktop+Clipboard.swift` | Copy and paste as the last way to read and write, with the clipboard put back. |

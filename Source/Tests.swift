@@ -24,6 +24,7 @@ struct Tests {
                && ProofEngine.config.dictionary.isEmpty && ProofEngine.config.instructions.isEmpty,
                "tests start with no model server, dictionary or instructions")
         expect(ProofConfig.appDomain == "com.nib.desktop", "settings come from the Mac app's domain")
+        liveIssues()
         logic()
         guards()
         // NIB_SERVER and NIB_MODEL score a local model server instead of Apple's model.
@@ -46,6 +47,29 @@ struct Tests {
         print("\(passed) passed, \(failures) failed")
         if harmful > 0 { print("Scoring failed: \(harmful) false alarms or harmful changes") }
         exit(failures == 0 && harmful == 0 ? 0 : 1)
+    }
+
+    /// Use real UTF-16 ranges as reported by Accessibility. No other app or model is needed.
+    static func liveIssues() {
+        let element = AXUIElementCreateApplication(getpid())
+        let sentence = "I saw teh dog."
+        let text = "🐶 " + sentence + " " + sentence
+        let first = (text as NSString).range(of: sentence)
+        let second = (text as NSString).range(of: sentence, options: .backwards)
+        func issue(_ range: NSRange, atCaret: Bool = true, style: Bool = false) -> Issue {
+            Issue(draft: Draft(pid: getpid(), element: element, range: range, text: sentence, atCaret: atCaret),
+                  fix: "I saw the dog.", suggestion: style)
+        }
+        let field = Field(pid: getpid(), element: element, text: text, caret: second.location + 2)
+        expect(issue(first) != issue(second), "moving between identical sentences changes the one-click target")
+        expect(!issue(first).draft.matches(field), "a click cannot apply the old caret suggestion after a move")
+        expect(issue(second).draft.matches(field), "a click can apply the suggestion at the new caret")
+        expect(issue(first, atCaret: false).draft.matches(field), "a suggestion offered away from the caret is still clickable")
+        expect(issue(second) != issue(second, style: true), "a style suggestion cannot keep a correction's Tab shortcut")
+        let shortened = Field(pid: getpid(), element: element, text: sentence, caret: 0)
+        expect(!issue(second).draft.matches(shortened), "a sentence removed before a click is never edited")
+        let otherField = Field(pid: getpid(), element: AXUIElementCreateSystemWide(), text: text, caret: field.caret)
+        expect(!issue(second).draft.matches(otherField), "repeated text in a different field is not the target")
     }
 
     /// The copy of the browser extension that the user loads. Files only, in a temporary folder.

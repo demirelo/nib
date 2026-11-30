@@ -31,7 +31,7 @@ The extension checks spelling and fixed rules inside the page. If **Use Mac sent
 
 On a Google Docs document, the extension reads the document only when you click **Check document**. It then asks Google Docs for the plain text of that document, with your own sign-in. This request goes to Google, which already holds the document. The text is checked as described above, is kept in memory while the panel is open, and is not saved.
 
-Nib keeps drafts and suggestions in memory only for the time it needs them.
+Nib keeps drafts and suggestions in memory only for the time it needs them. The Mac app uses the sentence’s position in the focused field to distinguish repeated text. It does not save that position.
 
 When an app needs paste to apply a fix, Nib uses the clipboard for a moment. Then it puts the old contents back.
 

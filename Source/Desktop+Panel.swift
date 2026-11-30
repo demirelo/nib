@@ -148,8 +148,9 @@ extension Desktop {
                 item.representedObject = fragment
             }
         }
-        if issues.count > 1, manualDraft == nil {
-            menu.addItem(withTitle: "Apply All \(issues.count) Corrections", action: #selector(applyAll), keyEquivalent: "").target = self
+        let count = corrections.count
+        if count > 1, manualDraft == nil {
+            menu.addItem(withTitle: "Apply All \(count) Corrections", action: #selector(applyAll), keyEquivalent: "").target = self
         }
         menu.addItem(withTitle: "Copy Correction", action: #selector(copyFix), keyEquivalent: "").target = self
         menu.popUp(positioning: nil, at: CGPoint(x: 0, y: sender.bounds.height + 4), in: sender)

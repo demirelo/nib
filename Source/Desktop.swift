@@ -14,35 +14,6 @@ let axSelectedText = kAXSelectedTextAttribute as CFString
 @main
 @MainActor
 final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    /// The focused editor at one moment.
-    struct Field {
-        let pid: pid_t
-        let element: AXUIElement
-        let text: String
-        let caret: Int
-        func sameText(_ other: Field) -> Bool {
-            pid == other.pid && CFEqual(element, other.element) && text == other.text
-        }
-        func same(_ other: Field) -> Bool { sameText(other) && caret == other.caret }
-    }
-
-    /// One sentence of a field that has a suggested fix.
-    struct Draft {
-        let pid: pid_t
-        let element: AXUIElement
-        let range: NSRange
-        let text: String
-        let atCaret: Bool
-    }
-
-    /// A sentence with a correction that waits for the user.
-    struct Issue {
-        let draft: Draft
-        let fix: String
-        /// True for a style suggestion on a sentence that has no error.
-        var suggestion = false
-    }
-
     /// A small memory with a size limit. When it is full it forgets the oldest half, not everything:
     /// an empty memory would bring back every dismissed suggestion at once.
     struct Recent<Value> {
@@ -128,6 +99,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var batteryCheck = (at: Date.distantPast, onBattery: false)
     /// Every open issue in the focused field, in document order. The overlay underlines them.
     var issues: [Issue] = [] { didSet { issuesVersion += 1 } }
+    var corrections: [Issue] { issues.filter { !$0.suggestion } }
     /// Counts every change of `issues`, so an idle poll can tell that the underlines are still right.
     var issuesVersion = 0
     var drawn: (version: Int, frame: CGRect, probe: CGRect?)?
@@ -148,7 +120,8 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var panel: NSPanel!
     var acceptButton: NSButton!
     var lastField: Field?
-    var shown: Draft?
+    var shown: Issue?
+    var shownCount = 0
     var offeredFix: String?
     var pending: Task<Void, Never>?
     var generation = 0

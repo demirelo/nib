@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.5
+
+- In Mac apps, clicking a fix now changes the right sentence when the same sentence appears twice. If the draft or caret moved and the fix no longer applies, Nib checks again.
+- Local spelling and grammar fixes appear before the sentence model replies. Unchanged results no longer redraw the underlines.
+- The suggestion count updates without closing an explanation. **Apply All** counts only corrections and leaves style suggestions for you to choose.
+
 ## 0.2.4
 
 - Nib works in Signal Desktop. Signal, an Electron app, showed no text to Nib, because it ignores the switch that Nib sends to Electron apps. Nib now sends a second switch, the one that VoiceOver uses, once to an Electron app that still shows nothing after one second. Other apps get no change.

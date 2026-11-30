@@ -1,0 +1,43 @@
+name: Build Mac installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [Source/Info.plist]
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, test and package
+        env:
+          NIB_SIGN: "-"
+        run: bash Source/make-dmg.sh "$RUNNER_TEMP/nib"
+      - name: Verify the app inside the installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Source/Info.plist)
+          image="$RUNNER_TEMP/nib/Nib-$version.dmg"
+          mount=$(mktemp -d "$RUNNER_TEMP/nib-check.XXXXXX")
+          hdiutil attach -quiet -readonly -nobrowse -mountpoint "$mount" "$image"
+          trap 'hdiutil detach -quiet "$mount"' EXIT
+          app="$mount/Nib.app/Contents"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = "$version"
+          test "$(node -p 'require(process.argv[1]).version' "$app/Resources/Browser/manifest.json")" = "$version"
+          test -x "$app/MacOS/NibBridge"
+          test "$(readlink "$mount/Applications")" = /Applications
+          codesign --verify --deep --strict "$mount/Nib.app"
+          shasum -a 256 "$image"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nib-installer
+          path: ${{ runner.temp }}/nib/Nib-*.dmg
+          if-no-files-found: error
+          compression-level: 0

@@ -129,19 +129,27 @@ extension Desktop {
         return secret
     }
 
-    func readField() -> Field? {
+    /// Check the expected target before reading text. A selection may be nonempty during Apply.
+    func liveEditor(matching target: AXUIElement?, pid: pid_t?) -> (pid: pid_t, element: AXUIElement)? {
         // Secure input is on while a password prompt has focus anywhere on the Mac.
         guard enabled, AXIsProcessTrusted(), !IsSecureEventInputEnabled(), !(pauseOnBattery && onBattery),
               let application = NSWorkspace.shared.frontmostApplication,
+              pid == nil || pid == application.processIdentifier,
               let id = application.bundleIdentifier, allowed(id),
-              let element = focusedElement(of: application.processIdentifier) else { return nil }
+              let element = focusedElement(of: application.processIdentifier),
+              target.map({ CFEqual($0, element) }) ?? true else { return nil }
         let role = readAttribute(element, kAXRoleAttribute as CFString) as? String
         guard ["AXTextArea", "AXTextField", "AXComboBox", "AXSearchField"].contains(role ?? ""),
-              settable(element, axRange), !isPrivate(element),
-              let selection = selectedRange(element), selection.length == 0,
+              settable(element, axRange), !isPrivate(element) else { return nil }
+        return (application.processIdentifier, element)
+    }
+
+    func readField(matching target: AXUIElement? = nil, pid: pid_t? = nil) -> Field? {
+        guard let (pid, element) = liveEditor(matching: target, pid: pid) else { return nil }
+        guard let selection = selectedRange(element), selection.length == 0,
               let text = readAttribute(element, axValue) as? String, !text.isEmpty, text.utf16.count <= 30_000,
               selection.location >= 0, selection.location <= text.utf16.count else { return nil }
-        return Field(pid: application.processIdentifier, element: element, text: text, caret: selection.location)
+        return Field(pid: pid, element: element, text: text, caret: selection.location)
     }
 
     func bounds(_ element: AXUIElement, for range: NSRange) -> CGRect? {

@@ -5,10 +5,16 @@ import Foundation
 struct Field {
     let pid: pid_t
     let element: AXUIElement
-    let text: String
+    var text: String
     let caret: Int
     func sameText(_ other: Field) -> Bool {
         pid == other.pid && CFEqual(element, other.element) && text == other.text
+    }
+    /// Whether the next batch edit still has a valid target.
+    func allowsBatchEdit(_ draft: Draft, focused: Field?) -> Bool {
+        guard let focused, sameText(focused), draft.pid == pid, CFEqual(draft.element, element),
+              NSMaxRange(draft.range) <= text.utf16.count else { return false }
+        return (text as NSString).substring(with: draft.range) == draft.text
     }
     func same(_ other: Field) -> Bool { sameText(other) && caret == other.caret }
 }

@@ -56,7 +56,7 @@ After an update of Nib, reload the extension on the Extensions page.
 | Open the selection in the Nib editor | Press **⌃⌥F** |
 | Insert a snippet | Type `\name` and a space |
 
-In Mac apps, the suggestion button follows the sentence nearest the caret, even when the same sentence appears twice. **+N** shows how many other suggestions are in the field. **Apply All** counts and applies corrections only. Style suggestions stay optional.
+In Mac apps, the suggestion button follows the sentence nearest the caret, even when the same sentence appears twice. **+N** shows how many other suggestions are in the field. **Apply All** counts and applies corrections only. Style suggestions stay optional. If you switch text fields or change the draft during Apply All, Nib stops.
 
 The Nib menu in the menu bar names the app in front and says what Nib sees there. Turn off **Check Text in This App** to pause Nib in one app.
 

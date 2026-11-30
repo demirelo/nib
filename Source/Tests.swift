@@ -441,7 +441,15 @@ struct Tests {
                == ["$5.50", "12%", "3:30 pm", "11/12", "a@b.co", "x.io/pay", "-40°"], "protected tokens")
 
         // Style suggestions never turn the claim.
+        expect(ProofEngine.isImprovement("Alice said the build is ready today.",
+                                         of: "Alice said the build is actually ready today."), "improve: keep attribution and cut filler")
+        expect(ProofEngine.isImprovement("I sent the report to you today.",
+                                         of: "I actually sent the report to you today."), "improve: report used as a noun")
         let turned: [(String, String)] = [
+            ("Alice said the build is ready today.", "The build is ready today."),
+            ("We might ship the update on Friday.", "We ship the update on Friday."),
+            ("We could possibly ship the update today.", "We could ship the update today."),
+            ("Alice said we have the build ready today.", "We said we have the build ready today."),
             ("Alice owes Bob money for the trip to Rome.", "Bob owes Alice money for the trip to Rome."),
             ("Send 5 units to site 10 before the end of the week.", "Send 10 units to site 5 before the end of the week."),
             ("We shipped it without the usual tests this week.", "We shipped it with the usual tests this week."),

@@ -7,10 +7,10 @@ import ApplicationServices
 extension Desktop {
     @objc func applyAll() {
         // Apply All takes corrections only. A style suggestion is a choice for each sentence.
-        let corrections = issues.filter { !$0.suggestion }
-        guard !applying, manualDraft == nil, let first = corrections.first else { return }
+        guard !applying, manualDraft == nil else { return }
         // From the end of the text to the start, so earlier positions stay valid.
         let list = corrections.sorted { $0.draft.range.location > $1.draft.range.location }
+        guard let first = list.first else { return }
         let spot = panelAnchor()
         // Where the user's caret was. Each fix before it in the text moves it by the change in length.
         let start = lastField.flatMap { CFEqual($0.element, first.draft.element) ? $0.caret : nil }
@@ -69,7 +69,7 @@ extension Desktop {
         }
         if shown != nil || manualDraft != nil { count("dismissed") }
         clearManual()
-        if let shown { dismissed.set(true, for: shown.text) }
+        if let shown { dismissed.set(true, for: shown.draft.text) }
         clear()
     }
 
@@ -82,20 +82,19 @@ extension Desktop {
             acceptCompletion()
             return
         }
-        guard !applying, let draft = shown, let replacement = offeredFix else { return }
+        guard !applying, let shown else { return }
+        let draft = shown.draft
         let spot = panelAnchor()
-        guard let field = readField(), field.pid == draft.pid, CFEqual(field.element, draft.element),
-              NSMaxRange(draft.range) <= field.text.utf16.count,
-              (field.text as NSString).substring(with: draft.range) == draft.text else {
+        guard let field = readField(), lastField?.sameText(field) == true, draft.matches(field) else {
             clear()
-            report("the text changed before the click", at: spot, app: draft.pid)
+            poll()  // The user moved or typed between polls. Offer the current fix instead.
             return
         }
         applying = true
         clear()
         Task { [weak self] in
             guard let self else { return }
-            let failure = await self.apply(replacement, to: draft, in: field)
+            let failure = await self.apply(shown.fix, to: draft, in: field)
             self.applying = false
             if let failure { self.report(failure, at: spot, app: draft.pid) } else { self.note("applied", app: draft.pid); self.count("applied") }
         }

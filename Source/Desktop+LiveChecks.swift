@@ -25,7 +25,7 @@ extension Desktop {
         }
         if let lastField, lastField.same(field) {
             if panel.isVisible, shown != nil || completion != nil {
-                let target = shown ?? Draft(pid: field.pid, element: field.element,
+                let target = shown?.draft ?? Draft(pid: field.pid, element: field.element,
                                             range: NSRange(location: field.caret, length: 0), text: "", atCaret: true)
                 if let anchor = anchor(for: target, caret: field.caret) { place(anchor) }
             }
@@ -42,8 +42,8 @@ extension Desktop {
         lastField = field
         pending?.cancel()
         // The caret left the sentence of the suggestion: Tab and Esc go back to the app at once.
-        if let shown, gap(shown.range, to: field.caret) > 0 { releasePlainKeys() }
-        if textChanged || completion != nil {
+        let leftSuggestion = shown.map { $0.draft.atCaret && gap($0.draft.range, to: field.caret) > 0 } ?? false
+        if textChanged || leftSuggestion || completion != nil {
             // Stay out of the way while the user types.
             shown = nil
             offeredFix = nil
@@ -118,8 +118,11 @@ extension Desktop {
         // Shows what is known so far: underlines for all issues, the panel for the nearest one.
         func publish() {
             guard run == generation else { return }
-            issues = found.values.sorted { $0.draft.range.location < $1.draft.range.location }
-            refreshOverlay(field)
+            let updated = found.values.sorted { $0.draft.range.location < $1.draft.range.location }
+            if issues != updated {
+                issues = updated
+                refreshOverlay(field)
+            }
             guard let nearest = issues.min(by: { gap($0.draft.range, to: caret) < gap($1.draft.range, to: caret) }) else {
                 if shown != nil {
                     shown = nil
@@ -128,32 +131,24 @@ extension Desktop {
                 }
                 return
             }
-            // `atCaret` decides whether Tab and Esc are taken, so a change of it shows the panel again.
-            if shown?.text != nearest.draft.text || offeredFix != nearest.fix || !panel.isVisible
-                || shown?.atCaret != nearest.draft.atCaret {
-                present(nearest.fix, for: nearest.draft, in: field, suggestion: nearest.suggestion)
+            if shown != nearest || !panel.isVisible {
+                present(nearest, in: field)
+            } else if shownCount != issues.count {
+                // Keep an open explanation and its keyboard shortcuts when only the count changes.
+                shownCount = issues.count
+                acceptButton.title = title(for: nearest, count: shownCount)
+                place(lastAnchor)
             }
         }
         // A sentence without an error can still get a style suggestion, once it is finished.
         var clean: [(range: NSRange, text: String, before: String?)] = []
         func finished(_ text: String) -> Bool { text.last.map { ".!?…".contains($0) } ?? false }
-        var rest = Array(all)
-        var caretHasIssue = false
-        if let first = rest.first, gap(first.range, to: caret) == 0 {
-            rest.removeFirst()
-            let offset = caret - first.range.location
-            if let quick = Proofreader.local(first.text, caret: offset) {
-                found[first.range.location] = issue(first, quick)
-                publish()
-            }
-            let full = await Proofreader.check(first.text, caret: offset, before: first.before, extra: extra)
-            guard !Task.isCancelled, run == generation else { return }
-            found[first.range.location] = full.map { issue(first, $0) }
-            caretHasIssue = full != nil
-            if full == nil, finished(first.text) { clean.append(first) }
-            publish()
+        let focus = all.first.flatMap { gap($0.range, to: caret) == 0 ? $0 : nil }
+        let rest = all.dropFirst(focus == nil ? 0 : 1)
+        if let focus, let quick = Proofreader.local(focus.text, caret: caret - focus.range.location) {
+            found[focus.range.location] = issue(focus, quick)
         }
-        // Instant checks cover the whole field. The model reads only the nearest sentences.
+        // Publish the local checks together, so another sentence's typo never waits for the model.
         for sentence in rest {
             let key = memoKey(sentence.text, before: sentence.before, extra: extra)
             if let known = memo[key] {
@@ -164,6 +159,15 @@ extension Desktop {
             }
         }
         publish()
+        var caretHasIssue = false
+        if let focus {
+            let full = await Proofreader.check(focus.text, caret: caret - focus.range.location, before: focus.before, extra: extra)
+            guard !Task.isCancelled, run == generation else { return }
+            found[focus.range.location] = full.map { issue(focus, $0) }
+            caretHasIssue = full != nil
+            if full == nil, finished(focus.text) { clean.append(focus) }
+            publish()
+        }
         for sentence in rest.prefix(8) where gap(sentence.range, to: caret) <= 2_500 {
             let key = memoKey(sentence.text, before: sentence.before, extra: extra)
             guard memo[key] == nil else { continue }
@@ -224,21 +228,33 @@ extension Desktop {
         overlay.show(boxes, within: frame)
     }
 
-    private func present(_ replacement: String, for draft: Draft, in field: Field, suggestion: Bool = false) {
-        guard manualDraft == nil, let current = readField(), current.same(field),
-              let anchor = anchor(for: draft, caret: current.caret) else { return }
-        if shown?.text != draft.text || offeredFix != replacement { count("shown") }
-        shown = draft
-        offeredFix = replacement
+    private func title(for issue: Issue, count: Int) -> String {
+        var title = label(from: issue.draft.text, to: issue.fix)
+        if issue.suggestion { title = "✦  " + title.dropFirst(3) }
+        return count > 1 ? title + "    +\(count - 1)" : title
+    }
+
+    private func present(_ issue: Issue, in field: Field) {
+        let draft = issue.draft
+        guard manualDraft == nil else { return }
+        guard let current = readField(), current.same(field),
+              let anchor = anchor(for: draft, caret: current.caret) else {
+            if shown != nil {
+                shown = nil
+                offeredFix = nil
+                hidePanel()
+            }
+            return
+        }
+        if shown != issue { count("shown") }
+        shown = issue
+        shownCount = issues.count
+        offeredFix = issue.fix
         completion = nil
-        pair = (draft.text, replacement)
-        let others = issues.count - 1
-        // A star marks a style suggestion, a check mark marks a correction.
-        var title = label(from: draft.text, to: replacement)
-        if suggestion { title = "✦  " + title.dropFirst(3) }
-        showPanel(title: title + (others > 0 ? "    +\(others)" : ""),
-                  detail: (suggestion ? "Suggestion, no error: " : "") + replacement, at: anchor,
-                  plain: draft.atCaret && !suggestion)
+        pair = (draft.text, issue.fix)
+        showPanel(title: title(for: issue, count: shownCount),
+                  detail: (issue.suggestion ? "Suggestion, no error: " : "") + issue.fix, at: anchor,
+                  plain: draft.atCaret && !issue.suggestion)
     }
 
     // MARK: Autocomplete and snippets

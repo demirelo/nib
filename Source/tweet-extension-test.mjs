@@ -88,7 +88,7 @@ try {
   assert.equal(await page.locator("#post").innerText(), draft);
 
   await request(2);
-  await page.locator("#reply").click();
+  await page.locator("#reply").click({ position: { x: 8, y: 12 } });
   await respond({ status: "tweet", replacement: rewrite });
   await absent(use);
   assert.equal(await page.locator("#reply").innerText(), draft, "a late answer cannot change another composer");

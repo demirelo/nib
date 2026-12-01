@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -19,7 +19,7 @@ jobs:
       - run: node Source/browser-test.js
       - name: Test tweet drafts in Chromium
         run: |
-          npm install --prefix "$RUNNER_TEMP/nib-browser" --no-audit --no-fund playwright@1.56.1
+          npm install --prefix "$RUNNER_TEMP/nib-browser" --no-audit --no-fund playwright@1.62.1
           "$RUNNER_TEMP/nib-browser/node_modules/.bin/playwright" install --with-deps chromium
           NIB_PLAYWRIGHT="$RUNNER_TEMP/nib-browser/node_modules/playwright/index.mjs" node Source/tweet-extension-test.mjs
 

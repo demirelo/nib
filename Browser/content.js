@@ -150,10 +150,20 @@
     range.selectNodeContents(element);
     selection.removeAllRanges();
     selection.addRange(range);
-    // Use the editor's own input/undo path. Never submit the form or click Post.
-    let applied = false;
-    try { applied = document.execCommand("insertText", false, request.result); } catch { /* unsupported editor */ }
-    applied = applied && readEditor(element).text.trim() === request.result.trim();
+    // Draft.js owns the text and undo history. Its paste handler replaces the selected
+    // blocks in application state. Editing the DOM directly can desync the next keystroke.
+    try {
+      if (element.querySelector('[data-contents="true"] [data-offset-key]')) {
+        document.dispatchEvent(new Event("selectionchange"));
+        if (!sameTweet(request) || focusedNode() !== element) return;
+        const transfer = new DataTransfer();
+        transfer.setData("text/plain", request.result);
+        element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }));
+      } else {
+        document.execCommand("insertText", false, request.result);
+      }
+    } catch { /* unsupported editor */ }
+    const applied = readEditor(element).text.trim() === request.result.trim();
     tweetPreview = null;
     open = !applied;
     update(applied ? "" : "The editor did not accept the rewrite.");

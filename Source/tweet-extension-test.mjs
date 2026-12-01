@@ -151,6 +151,7 @@ try {
   await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
   await until(() => page.evaluate(text => globalThis.controlledText === text, draft), "undo in Draft.js");
   assert.equal(await page.evaluate(() => window.posts), 0);
+  assert.equal(await controlled.innerText(), draft, "Undo restores the visible Draft.js text");
   await controlled.press("End");
   await controlled.press("Enter");
   await page.keyboard.insertText("The tests passed.");

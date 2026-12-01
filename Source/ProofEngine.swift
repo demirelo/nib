@@ -631,6 +631,17 @@ enum ProofEngine {
         return kept ? result : nil
     }
 
+    // A style edit may remove filler. It must not turn a possibility into a promise
+    // or silently turn someone else's statement into the writer's own.
+    private static let qualifiers: Set<String> = [
+        "can", "could", "may", "might", "must", "shall", "should", "will", "would",
+        "maybe", "perhaps", "possibly", "probably", "likely", "unlikely", "allegedly", "reportedly"
+    ]
+    private static let reportingVerbs: Set<String> = [
+        "say", "says", "said", "told", "claimed", "stated", "reported",
+        "think", "thinks", "believe", "believes", "believed", "wrote"
+    ]
+
     /// True when `candidate` says the same as `source` with the writer's own words: fewer words or a new order.
     static func isImprovement(_ candidate: String, of source: String) -> Bool {
         guard !candidate.isEmpty, !candidate.contains(where: \.isNewline) else { return false }
@@ -638,6 +649,14 @@ enum ProofEngine {
         guard old.count >= 6, new.count >= 4, new != old, new.count <= old.count else { return false }
         // A good edit removes a few words. An answer that drops half of the sentence lost meaning.
         guard new.count * 2 >= old.count else { return false }
+        guard old.filter(qualifiers.contains) == new.filter(qualifiers.contains) else { return false }
+        // Keep the words through the last reporting verb. Just counting "said" would allow
+        // "Alice said we ..." to become "We said we ...". Capitalization alone cannot identify a speaker.
+        func attribution(_ words: [String]) -> ArraySlice<String> {
+            guard let end = words.lastIndex(where: reportingVerbs.contains) else { return [] }
+            return words[...end]
+        }
+        guard attribution(old) == attribution(new) else { return false }
         // A new contraction is a change of tone, not an improvement.
         let oldShort = Set(old.filter { $0.contains("'") })
         guard new.allSatisfy({ !$0.contains("'") || oldShort.contains($0) }) else { return false }

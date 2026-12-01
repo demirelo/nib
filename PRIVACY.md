@@ -25,7 +25,7 @@ This policy covers the Nib app for macOS and the Nib browser extension. Nib chec
 
 ## Where the text goes
 
-The Mac app checks the text in its own process, with the macOS spell checker, fixed rules and Apple's on-device model.
+The Mac app checks the text in its own process, with the macOS spell checker, fixed rules and Apple's on-device model. It checks proposed style edits against the original wording on your device before showing them.
 
 The extension checks spelling and fixed rules inside the page. If **Use Mac sentence model** is on, it sends sentences to the helper process `com.nib.bridge` on the same Mac. It does this only after you type in a field. The helper answers and keeps nothing. If the switch is off, no text leaves the browser.
 

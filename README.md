@@ -14,7 +14,7 @@ Type, pause for a second, and Nib shows the fix. Click it, or press **⌃⌥↩*
 - **Works where you write.** Mail, chat and notes apps on the Mac, and web pages in Chrome, Brave, Edge, Arc and Vivaldi.
 - **Reads the sentence, not only the word.** An on-device model fixes errors that a spell checker cannot see: `their going to be late`, `I went two the store`.
 - **Corrects, never rewrites.** A guard drops every answer that changes your meaning, your names or your numbers. `gonna` and `lol` stay as you wrote them.
-- **Suggests improvements.** For a sentence without errors, Nib can offer a tighter version in your own words. A star marks it, so you can tell it from a correction.
+- **Suggests improvements.** For a sentence without errors, Nib can offer a tighter version in your own words. In English, it checks for changes such as removing “might” or dropping “Alice said.” A star marks it, so you can tell it from a correction.
 - **Speaks your language.** Text in German, French, Spanish and other languages gets fixes in that language.
 - **Checks Google Docs.** One click lists the fixes for a whole document.
 - **More tools on the Mac.** Explain a fix, rewrite or translate a selection, read it aloud, snippets, a personal dictionary, and your own instructions per app.

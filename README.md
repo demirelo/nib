@@ -64,7 +64,7 @@ Terminals, code editors, password managers and remote desktop tools are never ch
 
 ### Drafting a tweet
 
-Start writing a post or reply on X with the Nib extension enabled. **Rewrite as tweet** appears beside the draft. Click it to ask your Mac model for a shorter version with spelling and grammar fixes. Click **Use tweet** to put the preview in the composer, or **Cancel** to keep writing. The extra checks for attribution and uncertainty are tuned for English. You decide when to post. Editing the draft or moving to another composer discards the preview.
+Start writing a post or reply on X with the Nib extension enabled. **Rewrite as tweet** appears beside the draft. Click it to ask your Mac model for a freshly worded tweet that keeps your point, even when your draft is already grammatical. Click **Use tweet** to put the preview in the composer, or **Cancel** to keep writing. The extra checks for attribution and uncertainty are tuned for English. You decide when to post. Editing the draft or moving to another composer discards the preview.
 
 The button requires **Use Mac sentence model** in the extension. Search and direct messages keep their usual checks. In a supported Mac app you can also select a draft and choose **Rewrite Selection → Rewrite as tweet** from the Nib menu.
 

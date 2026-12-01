@@ -36,21 +36,25 @@ try {
       globalThis.answerTweet = resolve;
     });
   });
-  async function buttons() {
+  async function overlay() {
     return worker.evaluate(async url => {
       const tab = (await chrome.tabs.query({})).find(t => t.url === url);
       const [frame] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => {
         const host = document.querySelector("[data-nib-root]");
         const root = host && chrome.dom.openOrClosedShadowRoot(host);
         const visible = Array.from(root?.querySelectorAll("button") ?? []).filter(b => b.getClientRects().length);
-        return Object.fromEntries(visible.map(b => {
+        const buttons = Object.fromEntries(visible.map(b => {
           const box = b.getBoundingClientRect();
           return [b.textContent, [box.x + box.width / 2, box.y + box.height / 2]];
         }));
+        const status = root?.querySelector(".tweet-preview");
+        return { buttons, focusedButton: root?.activeElement?.textContent,
+          status: status?.getClientRects().length ? status.textContent : "" };
       } });
       return frame.result;
     }, page.url());
   }
+  const buttons = async () => (await overlay()).buttons;
   async function until(probe, description) {
     const deadline = Date.now() + 5000;
     do {
@@ -180,6 +184,66 @@ try {
   await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
   await until(() => page.evaluate(text => globalThis.controlledText === text, multiline), "restore both paragraphs in Draft.js");
   assert.equal((await requests()).length, 6);
+  // X opens its compose dialog inside the page and keeps keyboard focus in that dialog.
+  await page.goto("https://x.com/compose/post");
+  const dialogDraft = "We packed lunch, it's ready for the hike.";
+  await page.evaluate(text => {
+    const dialog = document.createElement("section");
+    dialog.setAttribute("role", "dialog");
+    dialog.setAttribute("aria-modal", "true");
+    dialog.innerHTML = '<button id="back">Back</button><div data-testid="tweetTextarea_0" id="modal-post" contenteditable="true"></div>';
+    document.body.replaceChildren(dialog);
+    document.querySelector("#modal-post").textContent = text;
+    document.addEventListener("focusin", event => {
+      if (dialog.isConnected && !dialog.contains(event.target)) document.querySelector("#back").focus();
+    });
+  }, dialogDraft);
+  await page.locator("#modal-post").click();
+  await request(7, dialogDraft);
+  assert.equal((await overlay()).status, "Rewriting tweet…", "show progress inside the compose dialog");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "modal-post", "a pointer click keeps the caret in the draft");
+  // A page can refresh its accessible label without changing the draft.
+  await page.locator("#modal-post").evaluate(e => e.setAttribute("aria-label", "Post text"));
+  await delay(250);
+  assert.equal((await overlay()).status, "Rewriting tweet…");
+  await respond({ status: "no-change" });
+  await until(async () => (await overlay()).status.includes("Your draft is unchanged"), "visible no-change feedback");
+  await click("Cancel");
+  await request(8, dialogDraft);
+  await respond({ status: "disconnected" });
+  await until(async () => (await overlay()).status.includes("Could not reach Nib"), "visible connection error");
+  await click("Cancel");
+  // Tab into the rewrite action and leave keyboard focus on Cancel through a re-render.
+  await at(offer);
+  const tabOrder = [];
+  for (let index = 0; index < 8 && (await overlay()).focusedButton !== offer; index++) {
+    await page.keyboard.press("Tab");
+    tabOrder.push((await overlay()).focusedButton ?? await page.evaluate(() => document.activeElement.id || document.activeElement.tagName));
+  }
+  assert.equal((await overlay()).focusedButton, offer, "tab order: " + tabOrder.join(", "));
+  await page.keyboard.press("Enter");
+  await until(async () => (await requests()).length === 9, "keyboard rewrite request");
+  assert.equal((await overlay()).focusedButton, "Cancel");
+  await page.locator("#modal-post").evaluate(e => e.setAttribute("aria-label", "Compose a post"));
+  await respond({ status: "tweet", replacement: "Lunch is packed for the hike." });
+  await at(use);
+  assert.equal((await overlay()).focusedButton, "Cancel", "the response preserves keyboard focus");
+  await click(use);
+  assert.equal(await page.locator("#modal-post").innerText(), "Lunch is packed for the hike.");
+  // X removes the modal subtree on dismissal. A later composer still gets its own controls.
+  await page.evaluate(text => {
+    document.querySelector('[role="dialog"]').remove();
+    const post = document.createElement("div");
+    post.contentEditable = "true";
+    post.dataset.testid = "tweetTextarea_0";
+    post.id = "reopened";
+    post.textContent = text;
+    document.body.append(post);
+  }, draft);
+  await page.locator("#reopened").click();
+  await request(10);
+  await respond({ status: "no-change" });
+  await until(async () => (await overlay()).status.includes("Your draft is unchanged"), "feedback after closing the dialog");
   console.log("X composer detection, accept, cancel, undo, stale drafts and exclusions passed.");
 } finally {
   await context?.close();

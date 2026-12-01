@@ -541,7 +541,7 @@ enum ProofEngine {
             case .shorter: "Make it shorter. Remove filler words. Fix every error."
             case .professional: "Make it sound professional and polite. Fix every error."
             case .friendly: "Make it sound warm and friendly. Fix every error."
-            case .tweet: "Edit this draft into one concise X post of at most 280 characters. Keep the writer's voice. Lead with the main point, cut filler and use direct verbs. Fix spelling and grammar. Preserve the writer's claims, attribution, uncertainty, names, numbers, links, handles, hashtags and existing emoji. Do not add emoji, hashtags, a hook or a call to action."
+            case .tweet: "Write one alternative X post expressing exactly the same point. Imagine how the author would write it a second time from scratch. Pick a different opening or reverse the order of the clauses when that preserves the point. Fix spelling and grammar as you rephrase. A spelling or punctuation edit alone is insufficient. Preserve the writer's voice, names, numbers, negation, uncertainty, attribution, links, handles, hashtags and existing emoji. Use at most 280 characters. Add no claims, emoji or hashtags."
             }
         }
     }
@@ -570,15 +570,26 @@ enum ProofEngine {
         // A rewrite of a long selection takes much longer than one sentence.
         let current = config
         let response = await limited(.seconds(90)) { () -> ProofResponse? in
-            let limit = style == .tweet && language == nil ? 420 : 1_200
-            guard let answer = try? await ask(system: system, user: "<text>\n" + trimmed + "\n</text>", config: current, maxTokens: limit)
-            else { return ProofResponse(status: "unavailable") }
-            return ProofResponse(status: "rewrite", replacement: answer)
+            let tweet = style == .tweet && language == nil
+            let limit = tweet ? 420 : 1_200
+            let input = "<text>\n" + trimmed + "\n</text>"
+            var instructions = system
+            for attempt in 0..<(tweet ? 2 : 1) {
+                guard !Task.isCancelled,
+                      let answer = try? await ask(system: instructions, user: input, config: current, maxTokens: limit)
+                else { return ProofResponse(status: "unavailable") }
+                var text = unwrap(answer, source: trimmed)
+                for tag in ["<text>", "</text>"] { text = text.replacingOccurrences(of: tag, with: "") }
+                text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if tweet && attempt == 0 && sameSpelledOut(words(text), words(trimmed)) {
+                    instructions += "\nTry a different sentence structure. Express the point in different words."
+                    continue
+                }
+                return ProofResponse(status: "rewrite", replacement: text)
+            }
+            return unchanged
         } ?? ProofResponse(status: "timeout")
-        guard let answer = response.replacement else { return response }
-        var result = unwrap(answer, source: trimmed)
-        for tag in ["<text>", "</text>"] { result = result.replacingOccurrences(of: tag, with: "") }
-        result = result.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let result = response.replacement else { return response }
         guard !result.isEmpty, result != trimmed, result.utf16.count <= max(200, trimmed.utf16.count * 3),
               !result.lowercased().hasPrefix("i cannot"), !result.lowercased().hasPrefix("i can't") else { return unchanged }
         // A rewrite reuses the writer's words. An answer with mostly new words is something else, such as
@@ -721,7 +732,7 @@ enum ProofEngine {
         func emoji(_ text: String) -> String {
             text.filter { $0.unicodeScalars.contains { ($0.properties.isEmoji && !$0.isASCII) || $0.value == 0x20e3 } }
         }
-        return !new.isEmpty && tweetLength(candidate) <= 280 && emoji(source) == emoji(candidate) &&
+        return !new.isEmpty && !sameSpelledOut(old, new) && tweetLength(candidate) <= 280 && emoji(source) == emoji(candidate) &&
             !addsSymbols(candidate, to: source) && tags(source) == tags(candidate) &&
             protectedTokens(source) == protectedTokens(candidate) &&
             capitals(source, comparedWith: Set(tokens(candidate))) == capitals(candidate, comparedWith: Set(tokens(source))) &&

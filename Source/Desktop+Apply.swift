@@ -29,7 +29,7 @@ extension Desktop {
             var failure: String?
             var caret = start
             for issue in list {
-                guard let field = self.readField(matching: expected.element, pid: expected.pid),
+                guard let field = self.readField(matching: expected.element, pid: expected.pid, allowSelection: done > 0),
                       expected.allowsBatchEdit(issue.draft, focused: field) else {
                     failure = "the field or text changed"
                     break
@@ -51,8 +51,8 @@ extension Desktop {
                     caret = min(caret, draft.range.location + length)
                 }
             }
-            if failure == nil, let current = self.readField(matching: expected.element, pid: expected.pid),
-               expected.sameText(current) {
+            if failure == nil, let current = self.readField(matching: expected.element, pid: expected.pid, allowSelection: done > 0),
+               expected.sameText(current, allowNormalizedSpaces: true) {
                 self.restoreCaret(NSRange(location: caret, length: 0), in: expected.element)
             }
             self.applying = false
@@ -171,11 +171,8 @@ extension Desktop {
         return fail(matches(text, in: element) ? "no change after paste" : "unexpected text after paste")
     }
 
-    /// Some editors show a no-break space where the text has a plain one.
-    private func plain(_ string: String) -> String { string.replacingOccurrences(of: "\u{00A0}", with: " ") }
-
     private func matches(_ expected: String, in element: AXUIElement) -> Bool {
-        (readAttribute(element, axValue) as? String).map { plain($0) == plain(expected) } ?? false
+        (readAttribute(element, axValue) as? String).map { Field.sameEditorText($0, expected) } ?? false
     }
 
     private func selectionMatches(_ range: NSRange, expecting text: String, in element: AXUIElement) -> Bool {
@@ -183,7 +180,7 @@ extension Desktop {
               selected.length == range.length else { return false }
         if range.length == 0 { return true }
         guard let selectedText = readAttribute(element, axSelectedText) as? String else { return false }
-        return plain(selectedText) == plain(text)
+        return Field.sameEditorText(selectedText, text)
     }
 
     /// After an await the user may already be in another chat.

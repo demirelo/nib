@@ -85,6 +85,32 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   return true;
 });
 
+// A cancelled preview can be requested again while the native model is still working.
+const pendingTweets = new Map();
+// A tweet has its own native request so it need not wait for queued grammar checks.
+chrome.runtime.onMessage.addListener((message, sender, reply) => {
+  if (message?.type !== "nib:tweet" || !sender.tab || sender.frameId !== 0 ||
+      !/^https:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com$/.test(originOf(sender)) ||
+      typeof message.text !== "string" || !message.text.trim() || message.text.length > 3000) return;
+  (async () => {
+    try {
+      const pause = "paused:" + originOf(sender);
+      const prefs = await chrome.storage.local.get(["enabled", "context", pause]);
+      if (prefs.enabled === false || prefs.context === false || prefs[pause]) return reply({ status: "disabled" });
+      const tabId = sender.tab.id;
+      const active = pendingTweets.get(tabId);
+      if (active) {
+        if (active.document !== sender.documentId || active.text !== message.text) return reply({ status: "busy" });
+        return reply(await active.answer);
+      }
+      const answer = chrome.runtime.sendNativeMessage(host, { text: message.text, tweet: true });
+      pendingTweets.set(tabId, { document: sender.documentId, text: message.text, answer });
+      try { reply(await answer); } finally { pendingTweets.delete(tabId); }
+    } catch { reply({ status: "disconnected" }); }
+  })();
+  return true;
+});
+
 // A page loads only the small page script. The word list and the checker follow when the user enters
 // a text field, and only in that frame: the list is large, and most frames never need it.
 const engineScripts = ["words.js", "engine.js", "sentences.js"];

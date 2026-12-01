@@ -10,13 +10,18 @@ permissions:
 
 jobs:
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - run: node Source/browser-test.js
+      - name: Test tweet drafts in Chromium
+        run: |
+          npm install --prefix "$RUNNER_TEMP/nib-browser" --no-audit --no-fund --ignore-scripts playwright@1.62.1 react@18.3.1 react-dom@18.3.1 immutable@3.7.6 draft-js@0.11.7
+          "$RUNNER_TEMP/nib-browser/node_modules/.bin/playwright" install --with-deps chromium
+          NIB_PLAYWRIGHT="$RUNNER_TEMP/nib-browser/node_modules/playwright/index.mjs" node Source/tweet-extension-test.mjs
 
   mac:
     # This job needs a runner with Xcode 26: the app targets arm64-apple-macosx26.0 and links FoundationModels.

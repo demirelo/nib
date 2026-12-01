@@ -7,14 +7,21 @@ struct Field {
     let element: AXUIElement
     var text: String
     let caret: Int
-    func sameText(_ other: Field) -> Bool {
-        pid == other.pid && CFEqual(element, other.element) && text == other.text
+    static func sameEditorText(_ lhs: String, _ rhs: String) -> Bool {
+        // Compare the same UTF-16 units used for AX ranges. Some editors display spaces as NBSP.
+        lhs.utf16.elementsEqual(rhs.utf16) { a, b in
+            a == b || (a == 32 && b == 160) || (a == 160 && b == 32)
+        }
+    }
+    func sameText(_ other: Field, allowNormalizedSpaces: Bool = false) -> Bool {
+        pid == other.pid && CFEqual(element, other.element) &&
+            (allowNormalizedSpaces ? Self.sameEditorText(text, other.text) : text == other.text)
     }
     /// Whether the next batch edit still has a valid target.
     func allowsBatchEdit(_ draft: Draft, focused: Field?) -> Bool {
-        guard let focused, sameText(focused), draft.pid == pid, CFEqual(draft.element, element),
+        guard let focused, sameText(focused, allowNormalizedSpaces: true), draft.pid == pid, CFEqual(draft.element, element),
               NSMaxRange(draft.range) <= text.utf16.count else { return false }
-        return (text as NSString).substring(with: draft.range) == draft.text
+        return Self.sameEditorText((focused.text as NSString).substring(with: draft.range), draft.text)
     }
     func same(_ other: Field) -> Bool { sameText(other) && caret == other.caret }
 }

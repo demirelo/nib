@@ -102,7 +102,8 @@ extension Desktop {
             self.manualDraft = (pid, draft)
             self.offeredFix = result
             self.pair = nil
-            self.showPanel(title: language == nil ? "✓  Use rewrite: " + style.title : "✓  Use translation",
+            let title = language != nil ? "✓  Use translation" : style == .tweet ? "✓  Use tweet" : "✓  Use rewrite: " + style.title
+            self.showPanel(title: title,
                            detail: result, at: anchor, note: result.trimmingCharacters(in: .whitespacesAndNewlines))
         }
     }

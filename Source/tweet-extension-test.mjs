@@ -1,0 +1,187 @@
+// Real Chromium extension, synthetic X composers and a deterministic Mac helper.
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+import { setTimeout as delay } from "node:timers/promises";
+
+const { chromium } = await import(process.env.NIB_PLAYWRIGHT || "playwright");
+const extension = fileURLToPath(new URL("../Browser", import.meta.url));
+const profile = await mkdtemp(path.join(os.tmpdir(), "nib-tweet-"));
+const draft = "We just shipped Nib today.";
+const rewrite = "We shipped Nib today.";
+const fixture = `<!doctype html><style>
+  body{margin:90px} [contenteditable]{width:480px;min-height:50px;border:1px solid;margin:32px 0}
+  </style><main>
+  <div role="textbox" data-testid="tweetTextarea_0" contenteditable id="post"><div><span>${draft}</span></div></div>
+  <div data-testid="tweetTextarea_1"><div role="textbox" contenteditable id="reply">${draft}</div></div>
+  <div data-testid="dmComposerTextInput" contenteditable id="dm">Private message</div>
+  <input id="search" type="search"><button id="publish">Post</button></main>
+  <script>window.posts=0;publish.onclick=()=>window.posts++;</script>`;
+
+let context;
+try {
+  context = await chromium.launchPersistentContext(profile, { channel: "chromium", headless: true,
+    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`] });
+  const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
+  const page = await context.newPage();
+  page.on("pageerror", error => console.error("Fixture error:", error.message));
+  await context.route("**/*", route => route.fulfill({ contentType: "text/html", body: fixture }));
+  await worker.evaluate(() => {
+    globalThis.requests = [];
+    chrome.runtime.sendNativeMessage = (host, message) => new Promise(resolve => {
+      globalThis.requests.push({ host, ...message });
+      globalThis.answerTweet = resolve;
+    });
+  });
+  async function buttons() {
+    return worker.evaluate(async url => {
+      const tab = (await chrome.tabs.query({})).find(t => t.url === url);
+      const [frame] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => {
+        const host = document.querySelector("[data-nib-root]");
+        const root = host && chrome.dom.openOrClosedShadowRoot(host);
+        const visible = Array.from(root?.querySelectorAll("button") ?? []).filter(b => b.getClientRects().length);
+        return Object.fromEntries(visible.map(b => {
+          const box = b.getBoundingClientRect();
+          return [b.textContent, [box.x + box.width / 2, box.y + box.height / 2]];
+        }));
+      } });
+      return frame.result;
+    }, page.url());
+  }
+  async function until(probe, description) {
+    const deadline = Date.now() + 5000;
+    do {
+      const result = await probe();
+      if (result) return result;
+      await delay(50);
+    } while (Date.now() < deadline);
+    const state = await page.evaluate(() => ({
+      text: globalThis.controlledText, selection: globalThis.controlledSelection,
+      visible: document.querySelector('[data-testid="tweetTextarea_2"] [contenteditable]')?.innerText,
+      pasteSelection: globalThis.pasteSelection
+    }));
+    throw new Error("Timed out waiting for " + description + " " + JSON.stringify(state));
+  }
+  const offer = "Rewrite as tweet", use = "Use tweet";
+  const at = label => until(async () => (await buttons())[label], label);
+  const click = async label => page.mouse.click(...await at(label));
+  const requests = () => worker.evaluate(() => globalThis.requests);
+  const respond = value => worker.evaluate(value => globalThis.answerTweet(value), value);
+  async function request(number, expected = draft) {
+    await click(offer);
+    const sent = await until(async () => (await requests())[number - 1], "native request " + number);
+    assert.equal(sent.host, "com.nib.bridge");
+    assert.equal(sent.tweet, true);
+    assert.equal(sent.text.trim(), expected);
+  }
+  async function absent(label) {
+    await delay(450); // Let the normal debounce finish before checking that the button stays hidden.
+    assert.equal((await buttons())[label], undefined, label + " should be hidden on " + page.url());
+  }
+
+  await page.goto("https://x.com/home");
+  await page.locator("#post").click();
+  await at(offer);
+  assert.equal((await requests()).length, 0, "recognition must not start a rewrite");
+  await request(1);
+  await respond({ status: "tweet", replacement: rewrite });
+  await at(use);
+  assert.equal(await page.locator("#post").innerText(), draft, "preview leaves the original intact");
+  await click("Cancel");
+  assert.equal(await page.locator("#post").innerText(), draft);
+
+  await request(2);
+  await click("Cancel");
+  await click(offer);
+  await at("Cancel");
+  assert.equal((await requests()).length, 2, "a retry shares the unfinished generation for this draft");
+  await page.locator("#reply").click({ position: { x: 8, y: 12 } });
+  await respond({ status: "tweet", replacement: rewrite });
+  await absent(use);
+  assert.equal(await page.locator("#reply").innerText(), draft, "a late answer cannot change another composer");
+
+  await request(3);
+  await respond({ status: "tweet", replacement: rewrite });
+  await click(use);
+  assert.equal(await page.locator("#reply").innerText(), rewrite);
+  assert.equal(await page.locator("#post").innerText(), draft);
+  assert.equal(await page.evaluate(() => window.posts), 0);
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+  assert.equal(await page.locator("#reply").innerText(), draft, "Undo restores the draft");
+
+  await page.locator("#post").click();
+  await request(4);
+  await page.locator("#post").fill("A new draft.");
+  await respond({ status: "tweet", replacement: rewrite });
+  await absent(use);
+  assert.equal(await page.locator("#post").innerText(), "A new draft.");
+  await at(offer);
+  await worker.evaluate(() => chrome.storage.local.set({ context: false }));
+  await absent(offer);
+  await worker.evaluate(() => chrome.storage.local.set({ context: true }));
+  await at(offer);
+  for (const field of ["#dm", "#search"]) {
+    await page.locator(field).click();
+    await absent(offer);
+  }
+  for (const url of ["https://x.com/messages/123", "https://x.com/i/chat", "https://example.org/compose"]) {
+    await page.goto(url);
+    await page.locator("#post").click();
+    await absent(offer);
+  }
+  // A controlled rich editor stores a second copy of the text in application state.
+  // A DOM-only change can look correct until the next render, then disappear.
+  await page.goto("https://x.com/compose/post");
+  const require = createRequire(process.env.NIB_PLAYWRIGHT || import.meta.url);
+  for (const script of ["react/umd/react.production.min.js", "react-dom/umd/react-dom.production.min.js",
+    "immutable/dist/immutable.min.js", "draft-js/dist/Draft.js"]) {
+    const [name, ...parts] = script.split("/");
+    const root = path.dirname(require.resolve(name + "/package.json"));
+    await page.addScriptTag({ path: path.join(root, ...parts) });
+  }
+  await page.evaluate(draft => {
+    const container = document.createElement("div");
+    container.dataset.testid = "tweetTextarea_2";
+    document.body.prepend(container);
+    const { Editor, EditorState, ContentState } = Draft;
+    container.addEventListener("paste", () => { globalThis.pasteSelection = globalThis.controlledSelection; }, true);
+    function Composer() {
+      const [state, setState] = React.useState(() => EditorState.createWithContent(ContentState.createFromText(draft)));
+      globalThis.controlledText = state.getCurrentContent().getPlainText();
+      globalThis.controlledSelection = state.getSelection().toJS();
+      return React.createElement(Editor, { editorState: state, onChange: setState });
+    }
+    ReactDOM.createRoot(container).render(React.createElement(Composer));
+  }, draft);
+  const controlled = page.locator('[data-testid="tweetTextarea_2"] [contenteditable=true]');
+  await controlled.click();
+  await request(5);
+  await respond({ status: "tweet", replacement: rewrite });
+  await click(use);
+  await until(() => page.evaluate(text => globalThis.controlledText === text, rewrite), "updated Draft.js state");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+  await until(() => page.evaluate(text => globalThis.controlledText === text, draft), "undo in Draft.js");
+  assert.equal(await page.evaluate(() => window.posts), 0);
+  assert.equal(await controlled.innerText(), draft, "Undo restores the visible Draft.js text");
+  await controlled.press("End");
+  await controlled.press("Enter");
+  await page.keyboard.insertText("The tests passed.");
+  const multiline = draft + "\nThe tests passed.";
+  const combined = rewrite + "\nThe tests passed.";
+  await request(6, multiline);
+  await respond({ status: "tweet", replacement: combined });
+  await click(use);
+  await until(() => page.evaluate(text => globalThis.controlledText === text, combined), "replace a multi-paragraph Draft.js draft");
+  await absent("Close");
+  await absent("Cancel");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+  await until(() => page.evaluate(text => globalThis.controlledText === text, multiline), "restore both paragraphs in Draft.js");
+  assert.equal((await requests()).length, 6);
+  console.log("X composer detection, accept, cancel, undo, stale drafts and exclusions passed.");
+} finally {
+  await context?.close();
+  await rm(profile, { recursive: true, force: true });
+}

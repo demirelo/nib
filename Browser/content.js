@@ -87,7 +87,140 @@
   const secrets = new WeakSet();
   // Fields in which the user pressed a key, typed or pasted. Only these send sentences to the model.
   const touched = new WeakSet();
-  let host, layer, badge, panel, mirror, chip, chipLabel, chipCheck;
+  let host, layer, badge, panel, mirror, chip, chipLabel, chipCheck, tweetButton;
+  let tweetPreview = null;
+  const xPage = window === window.top && /^https:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com$/.test(location.origin);
+
+  function tweetComposer() {
+    if (!xPage || settings?.context === false || !canCheck() || !active?.isConnected || composing ||
+        /^\/(?:i\/(?:chat|grok)|messages|chat)(?:\/|$)/.test(location.pathname)) return false;
+    const marker = active.closest('[data-testid^="tweetTextarea_"]');
+    return /^tweetTextarea_\d+$/.test(marker?.dataset.testid ?? "") && active.isContentEditable;
+  }
+
+  function canOfferTweet() {
+    return tweetComposer() && snapshot?.text.trim() && snapshot.text.length <= 3000 && !snapshot.text.includes(placeholder) &&
+      !active.querySelector('[contenteditable="false"], img, video');
+  }
+
+  function sameTweet(request) {
+    return tweetPreview === request && !life.signal.aborted && active === request.element &&
+      location.href === request.url && tweetComposer() && editable(active) === active &&
+      !active.querySelector('[contenteditable="false"], img, video') && readEditor(active).text === request.text;
+  }
+
+  async function rewriteTweet(event) {
+    if (!event.isTrusted || !canOfferTweet()) return;
+    const request = { element: active, url: location.href, text: snapshot.text, message: "Rewriting tweet…" };
+    tweetPreview = request;
+    if (!sameTweet(request)) { tweetPreview = null; return; }
+    open = true;
+    renderPanel();
+    position();
+    focusPanel();
+    let response;
+    try { response = await chrome.runtime.sendMessage({ type: "nib:tweet", text: request.text }); } catch { /* helper offline */ }
+    if (!sameTweet(request)) {
+      if (tweetPreview === request) { tweetPreview = null; open = false; update(); }
+      return;
+    }
+    if (response?.status === "tweet" && typeof response.replacement === "string" && response.replacement.trim()) {
+      request.result = response.replacement;
+    } else {
+      const messages = {
+        "no-change": "No suitable rewrite. Your draft is unchanged.",
+        unavailable: "No model is available. Check the model in the Nib Mac app.",
+        disabled: "Tweet rewrites are paused for this page.",
+        invalid: "This draft cannot be rewritten.",
+        busy: "Your Mac is finishing another tweet. Try again in a moment.",
+        timeout: "The model took too long. You can try again."
+      };
+      request.message = messages[response?.status] ?? "Could not reach Nib. Check the browser connection in the Mac app.";
+    }
+    renderPanel();
+    position();
+    focusPanel();
+  }
+
+  async function useTweet(event, request) {
+    if (!event.isTrusted || !request.result || request.applying) return;
+    if (!sameTweet(request)) {
+      if (tweetPreview === request) { tweetPreview = null; open = false; update(); }
+      return;
+    }
+    const element = request.element;
+    request.applying = true;
+    const controlled = element.querySelector('[data-contents="true"] [data-offset-key]') !== null;
+    element.focus({ preventScroll: true });
+    // Draft.js ignores selection events while committing the state change caused by focus.
+    if (controlled) await new Promise(requestAnimationFrame);
+    const selection = window.getSelection();
+    function failed(message) {
+      if (tweetPreview && tweetPreview !== request) return;
+      tweetPreview = null;
+      if (active === element && location.href === request.url && tweetComposer()) {
+        open = true;
+        update(message);
+      }
+    }
+    if (!selection || !sameTweet(request) || focusedNode() !== element) {
+      failed("The draft changed. Review the current text.");
+      return;
+    }
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const parts = readEditor(element).segments;
+    if (controlled && parts.length) {
+      // Text-node endpoints map to Draft.js block offsets without a selection recovery render.
+      range.setStart(parts[0].node, 0);
+      range.setEnd(parts.at(-1).node, parts.at(-1).node.length);
+    }
+    selection.removeAllRanges();
+    selection.addRange(range);
+    function wholeDraftSelected() {
+      if (focusedNode() !== element || !selection.rangeCount || selection.isCollapsed) return false;
+      const selected = selection.getRangeAt(0);
+      if (!element.contains(selected.commonAncestorContainer)) return false;
+      const before = document.createRange(), after = document.createRange();
+      before.selectNodeContents(element);
+      after.selectNodeContents(element);
+      before.setEnd(selected.startContainer, selected.startOffset);
+      after.setStart(selected.endContainer, selected.endOffset);
+      return !before.toString() && !after.toString();
+    }
+    function releaseSelection() {
+      if (wholeDraftSelected()) selection.collapseToEnd();
+    }
+    // Draft.js owns the text and undo history. Give its paste handler the full selection.
+    try {
+      if (controlled) {
+        element.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, composed: true }));
+        // Concurrent React roots commit the selected range after the event handler returns.
+        await new Promise(requestAnimationFrame);
+        if (!sameTweet(request) || !wholeDraftSelected()) {
+          releaseSelection();
+          failed("The draft changed. Review the current text.");
+          return;
+        }
+        const transfer = new DataTransfer();
+        transfer.setData("text/plain", request.result);
+        element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }));
+      } else {
+        document.execCommand("insertText", false, request.result);
+      }
+    } catch { /* unsupported editor */ }
+    if (tweetPreview === request) { tweetPreview = null; open = false; position(); }
+    // A controlled editor can render after its paste handler returns.
+    await new Promise(requestAnimationFrame);
+    if (active !== element || location.href !== request.url || !tweetComposer() || focusedNode() !== element || tweetPreview) return;
+    const normalized = text => text.replace(/\r\n?/g, "\n").trim();
+    const actual = normalized(readEditor(element).text);
+    if (actual === normalized(request.result)) { update(); return; }
+    releaseSelection();
+    failed(actual === normalized(request.text) ? "The editor did not accept the rewrite." :
+      "The editor changed part of the draft. Use Undo to restore it.");
+  }
+
   const hostCss = "all:initial!important;position:fixed!important;inset:0!important;width:auto!important;height:auto!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;overflow:visible!important;pointer-events:none!important;z-index:2147483647!important;";
   const topOrigin = location.ancestorOrigins?.[location.ancestorOrigins.length - 1] || location.origin;
   // Google Docs, Sheets and Slides take the key presses in a hidden frame with an editable element in it.
@@ -270,8 +403,10 @@
     css.textContent = `
       :host{color-scheme:light}*{box-sizing:border-box}[hidden]{display:none!important}
       .layer{position:fixed;inset:0;pointer-events:none}.line{position:fixed;height:2px;border-radius:2px}
-      .badge,.chip,.panel{position:fixed;pointer-events:auto;font:13px/1.42 system-ui,-apple-system,sans-serif;color:#1a3026}
+      .badge,.chip,.panel,.tweet{position:fixed;pointer-events:auto;font:13px/1.42 system-ui,-apple-system,sans-serif;color:#1a3026}
       .badge{min-width:24px;height:24px;padding:0 6px;background:#215945;color:#fff;border:1px solid #fff;border-radius:99px;font-size:11px;font-weight:750;box-shadow:0 1px 4px #142e254d;cursor:pointer}
+      .tweet{border:1px solid #ccdcd1;border-radius:6px;background:#fbfdfb;color:#215945;padding:3px 7px;font-size:12px;font-weight:650;cursor:pointer}
+      .tweet:hover{background:#e8f3ec}.tweet-preview{white-space:pre-wrap;overflow-wrap:anywhere}
       .badge:hover,.chip:hover{background:#163e30}
       .badge.clean{min-width:20px;height:20px;padding:0 4px;font-size:10px;opacity:.55;box-shadow:none}.badge.clean:hover{opacity:1}
       .chip{display:flex;align-items:center;gap:6px;max-width:min(380px,calc(100vw - 12px));min-height:30px;padding:4px 9px;border:1px solid #e5f0e9;background:#215945;color:#fff;border-radius:8px;font-size:12px;font-weight:700;box-shadow:0 2px 8px #142e2540;cursor:pointer}
@@ -292,6 +427,7 @@
     mirror = makeElement("div", "mirror");
     mirror.setAttribute("aria-hidden", "true");
     badge = makeButton("", "badge", () => {
+      tweetPreview = null;
       open = !open;
       notice = "";
       renderPanel();
@@ -309,8 +445,9 @@
     chip.append(chipCheck, chipLabel);
     panel = makeElement("section", "panel");
     panel.setAttribute("aria-label", "Nib suggestions");
-    panel.hidden = badge.hidden = chip.hidden = true;
-    root.append(css, layer, mirror, chip, badge, panel);
+    tweetButton = makeButton("Rewrite as tweet", "tweet", rewriteTweet);
+    panel.hidden = badge.hidden = chip.hidden = tweetButton.hidden = true;
+    root.append(css, layer, mirror, chip, badge, tweetButton, panel);
     document.documentElement.append(host);
     raise();
   }
@@ -396,6 +533,16 @@
       chip.setAttribute("aria-label", (style ? "Apply suggestion: " : "Apply correction: ") + chipLabel.textContent);
     }
     if (!open) return;
+    if (tweetPreview) {
+      const request = tweetPreview;
+      const heading = makeElement("div", "head");
+      heading.append(makeElement("strong", "", "Tweet rewrite"), makeButton("Cancel", "minor", closePanel));
+      const message = makeElement("p", "tweet-preview", request.result ?? request.message);
+      message.setAttribute("role", "status");
+      panel.replaceChildren(heading, message);
+      if (request.result) panel.append(makeButton("Use tweet", "fix", event => useTweet(event, request)));
+      return;
+    }
     const heading = makeElement("div", "head");
     heading.append(makeElement("strong", "", "Nib"), makeButton("Close", "minor", closePanel));
     const count = issues.length ? issues.length + (issues.length === 1 ? " suggestion" : " suggestions") : "No suggestions";
@@ -450,6 +597,7 @@
   }
 
   function closePanel() {
+    tweetPreview = null;
     open = false;
     selectedId = null;
     active?.focus({ preventScroll: true });
@@ -723,7 +871,7 @@
   }
 
   function position() {
-    if (!host || !active || !snapshot || (!issues.length && !open && !quietBadge())) {
+    if (!host || !active || !snapshot || (!issues.length && !open && !quietBadge() && !canOfferTweet())) {
       hide();
       return;
     }
@@ -733,6 +881,11 @@
       report("hidden: the field is outside the visible area (" + Math.round(box.width) + "x" + Math.round(box.height) + ")");
       hide();
       return;
+    }
+    tweetButton.hidden = open || !canOfferTweet();
+    if (!tweetButton.hidden) {
+      tweetButton.style.left = Math.max(3, Math.min(innerWidth - tweetButton.offsetWidth - 3, clip.right - tweetButton.offsetWidth)) + "px";
+      tweetButton.style.top = Math.max(3, clip.top - tweetButton.offsetHeight - 3) + "px";
     }
     badge.hidden = Boolean(primary && !open);
     chip.hidden = !primary || open;
@@ -764,7 +917,7 @@
 
   function hide() {
     if (!host) return;
-    badge.hidden = chip.hidden = true;
+    badge.hidden = chip.hidden = tweetButton.hidden = true;
     panel.hidden = true;
     layer.replaceChildren();
     mirror.replaceChildren();
@@ -790,6 +943,7 @@
   }
 
   function clearEditor() {
+    tweetPreview = null;
     clearTimeout(timer);
     clearModelRequest();
     timer = 0;
@@ -818,6 +972,7 @@
     }
     clearModelRequest();
     snapshot = readEditor(active);
+    if (tweetPreview && !sameTweet(tweetPreview)) { tweetPreview = null; open = false; }
     if (snapshot.text.length > maxLength || !snapshot.text.trim()) {
       snapshot = null;
       issues = [];
@@ -831,7 +986,7 @@
     lastCount = issues.length;
     updatePrimary();
     notice = message;
-    if (!issues.length && !open && !quietBadge()) {
+    if (!issues.length && !open && !quietBadge() && !canOfferTweet()) {
       if (panel) panel.replaceChildren();
       hide();
       return;
@@ -847,6 +1002,7 @@
   }
 
   function scheduleCheck() {
+    if (tweetPreview) { tweetPreview = null; open = false; }
     if (life.signal.aborted) return;
     clearTimeout(timer);
     clearModelRequest();
@@ -984,6 +1140,7 @@
     if (event.target === host) return;
     if (editable(editorEvent(event)) !== active) clearEditor();
     else if (open) {
+      tweetPreview = null;
       open = false;
       renderPanel();
       position();
@@ -1000,6 +1157,7 @@
   }, true);
   listen(document, "compositionstart", event => {
     if (editable(editorEvent(event)) !== active || !active) return;
+    if (tweetPreview) { tweetPreview = null; open = false; }
     composing = true;
     clearTimeout(timer);
     clearModelRequest();

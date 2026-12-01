@@ -11,6 +11,7 @@ final class FloatingEditor: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private var status: NSTextField!
     private var pasteButton: NSButton!
     private var buttons: [NSControl] = []
+    private var revision = 0
     private var source: pid_t?
     private var busy = false { didSet { buttons.forEach { $0.isEnabled = !busy } } }
     private let speaker = AVSpeechSynthesizer()
@@ -22,6 +23,7 @@ final class FloatingEditor: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     func open(text: String?, from pid: pid_t?) {
         if window == nil { build() }
+        revision += 1
         source = pid
         if let text, !text.isEmpty { replace(NSRange(location: 0, length: (textView.string as NSString).length), with: text) }
         let name = pid.flatMap { NSRunningApplication(processIdentifier: $0)?.localizedName }
@@ -171,6 +173,7 @@ final class FloatingEditor: NSObject, NSWindowDelegate, NSTextViewDelegate {
     }
 
     func textDidChange(_ notification: Notification) {
+        revision += 1
         if !busy { note(nil) }
     }
 
@@ -221,8 +224,10 @@ final class FloatingEditor: NSObject, NSWindowDelegate, NSTextViewDelegate {
         busy = true
         note(choice["language"] == nil ? "Rewriting…" : "Translating…")
         let before = textView.string
+        let requestRevision = revision
+        let style = choice["style"].flatMap(ProofEngine.Rewrite.init) ?? .clearer
         Task { [weak self] in
-            let result = await ProofEngine.rewrite(original, style: choice["style"].flatMap(ProofEngine.Rewrite.init) ?? .clearer,
+            let result = await ProofEngine.rewrite(original, style: style,
                                                    translateTo: choice["language"])
             guard let self else { return }
             self.busy = false
@@ -232,6 +237,20 @@ final class FloatingEditor: NSObject, NSWindowDelegate, NSTextViewDelegate {
             }
             guard let result else {
                 self.note("No rewrite is available for this text.")
+                return
+            }
+            if style == .tweet, choice["language"] == nil {
+                guard self.revision == requestRevision, let window = self.window, window.isVisible else { return }
+                let preview = NSAlert()
+                preview.messageText = "Use this tweet?"
+                preview.informativeText = result
+                preview.addButton(withTitle: "Use tweet")
+                preview.addButton(withTitle: "Cancel")
+                preview.beginSheetModal(for: window) { response in
+                    guard response == .alertFirstButtonReturn, self.revision == requestRevision else { return }
+                    self.replace(range, with: result)
+                    self.note("Tweet applied. ⌘Z brings the draft back.")
+                }
                 return
             }
             self.replace(range, with: result)
@@ -286,6 +305,7 @@ final class FloatingEditor: NSObject, NSWindowDelegate, NSTextViewDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        revision += 1
         speaker.stopSpeaking(at: .immediate)
     }
 }

@@ -13,7 +13,7 @@ Type, pause for a second, and Nib shows the fix. Click it, or press **⌃⌥↩*
 - **Private by design.** No account, no cloud, no telemetry. The checks run on your Mac.
 - **Works where you write.** Mail, chat and notes apps on the Mac, and web pages in Chrome, Brave, Edge, Arc and Vivaldi.
 - **Reads the sentence, not only the word.** An on-device model fixes errors that a spell checker cannot see: `their going to be late`, `I went two the store`.
-- **Corrects, never rewrites.** A guard drops every answer that changes your meaning, your names or your numbers. `gonna` and `lol` stay as you wrote them.
+- **Keeps your wording.** The grammar checker screens corrections for changes to names, numbers and meaning. `gonna` and `lol` stay as you wrote them.
 - **Suggests improvements.** For a sentence without errors, Nib can offer a tighter version in your own words. In English, it checks for changes such as removing “might” or dropping “Alice said.” A star marks it, so you can tell it from a correction.
 - **Speaks your language.** Text in German, French, Spanish and other languages gets fixes in that language.
 - **Checks Google Docs.** One click lists the fixes for a whole document.
@@ -62,6 +62,12 @@ The Nib menu in the menu bar names the app in front and says what Nib sees there
 
 Terminals, code editors, password managers and remote desktop tools are never checked. Password fields are never checked.
 
+### Drafting a tweet
+
+Start writing a post or reply on X with the Nib extension enabled. **Rewrite as tweet** appears beside the draft. Click it to ask your Mac model for a shorter version with spelling and grammar fixes. Click **Use tweet** to put the preview in the composer, or **Cancel** to keep writing. The extra checks for attribution and uncertainty are tuned for English. You decide when to post. Editing the draft or moving to another composer discards the preview.
+
+The button requires **Use Mac sentence model** in the extension. Search and direct messages keep their usual checks. In a supported Mac app you can also select a draft and choose **Rewrite Selection → Rewrite as tweet** from the Nib menu.
+
 ### Google Docs
 
 Google Docs draws its text as a picture, so Nib cannot check there while you type. Click **Check document** at the lower right of a document. Nib reads the text and lists the fixes. You copy a fix and make the change in the document.
@@ -98,7 +104,7 @@ The sets are small, and model answers vary a little between runs. A correct sent
 
 - Each app decides what it shows to Nib. Some apps get the suggestion button but no underlines.
 - In Google Docs, Nib lists fixes on a click. It shows no underlines there. Google Sheets and Slides are not checked.
-- Explain, rewrite, translate, snippets and autocomplete are in the Mac app only.
+- The Mac app has the full rewrite and translation menus, explanations, snippets and autocomplete. The browser extension offers tweet rewrites on X.
 - The fixed grammar rules and the browser word list are English only. Other languages need the sentence model.
 - The app is not notarized by Apple, so macOS blocks the first launch, and asks for the Accessibility permission again after each update.
 

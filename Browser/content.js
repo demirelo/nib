@@ -498,7 +498,8 @@
       if (typeof host.showPopover === "function") {
         if (!host.hasAttribute("popover")) host.setAttribute("popover", "manual");
         if (host.matches(":popover-open")) host.hidePopover();
-        host.showPopover();
+        // Place the overlay controls after the active editor in the keyboard tab order.
+        host.showPopover({ source: active });
       }
     } catch { /* an old browser: the z-index still works outside dialogs */ }
     // A dialog with a transform makes fixed children move with it. Shift the overlay back to the window.

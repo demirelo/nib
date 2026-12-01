@@ -214,8 +214,13 @@ try {
   await until(async () => (await overlay()).status.includes("Could not reach Nib"), "visible connection error");
   await click("Cancel");
   // Tab into the rewrite action and leave keyboard focus on Cancel through a re-render.
-  for (let index = 0; index < 8 && (await overlay()).focusedButton !== offer; index++) await page.keyboard.press("Tab");
-  assert.equal((await overlay()).focusedButton, offer);
+  await at(offer);
+  const tabOrder = [];
+  for (let index = 0; index < 8 && (await overlay()).focusedButton !== offer; index++) {
+    await page.keyboard.press("Tab");
+    tabOrder.push((await overlay()).focusedButton ?? await page.evaluate(() => document.activeElement.id || document.activeElement.tagName));
+  }
+  assert.equal((await overlay()).focusedButton, offer, "tab order: " + tabOrder.join(", "));
   await page.keyboard.press("Enter");
   await until(async () => (await requests()).length === 9, "keyboard rewrite request");
   assert.equal((await overlay()).focusedButton, "Cancel");

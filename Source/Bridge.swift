@@ -4,8 +4,8 @@ import Foundation
 // It stays alive on one connection, so the model answers later sentences without a new process.
 @main
 struct Bridge {
-    /// The largest message the extension sends. A sentence is at most 600 characters.
-    static let maxMessage = 8192
+    /// Room for a 3,000 UTF-16 unit draft, including JSON escaping.
+    static let maxMessage = 24_576
     /// A larger message is skipped and answered with "invalid". Above this size the stream is not trusted.
     static let maxSkipped = 1_048_576
     /// The engine has its own, shorter deadlines. This one is the last line: no request blocks the next forever.
@@ -46,6 +46,11 @@ struct Bridge {
         let id = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])?["id"] as? Int
         // A message with text is a sentence to check, also when it holds a "log" field.
         if let request = try? JSONDecoder().decode(ProofRequest.self, from: data) {
+            if request.tweet == true {
+                guard request.text.utf16.count <= ProofEngine.maxRewriteLength else { return ProofResponse(id: id, status: "invalid") }
+                let result = await ProofEngine.rewrite(request.text, style: .tweet)
+                return ProofResponse(id: id, status: result == nil ? "no-change" : "tweet", replacement: result)
+            }
             var response = await ProofEngine.limited(requestTimeout) { () -> ProofResponse? in
                 if request.improve == true {
                     let better = await ProofEngine.improve(request.text)

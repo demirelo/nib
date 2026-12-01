@@ -27,7 +27,7 @@ This policy covers the Nib app for macOS and the Nib browser extension. Nib chec
 
 The Mac app checks the text in its own process, with the macOS spell checker, fixed rules and Apple's on-device model. It checks proposed style edits against the original wording on your device before showing them.
 
-The extension checks spelling and fixed rules inside the page. If **Use Mac sentence model** is on, it sends sentences to the helper process `com.nib.bridge` on the same Mac. It does this only after you type in a field. The helper answers and keeps nothing. If the switch is off, no text leaves the browser.
+The extension checks spelling and fixed rules inside the page. If **Use Mac sentence model** is on, it sends sentences to the helper process `com.nib.bridge` on the same Mac. It does this only after you type in a field. On X, clicking **Rewrite as tweet** sends the current post or reply draft to that same helper. Recognizing the composer runs inside the browser. The helper answers and keeps nothing. If the switch is off, no text leaves the browser.
 
 On a Google Docs document, the extension reads the document only when you click **Check document**. It then asks Google Docs for the plain text of that document, with your own sign-in. This request goes to Google, which already holds the document. The text is checked as described above, is kept in memory while the panel is open, and is not saved.
 

@@ -9,6 +9,7 @@ struct ProofRequest: Codable {
     var before: String? = nil
     /// True asks for a style improvement of a sentence that has no error.
     var improve: Bool? = nil
+    var tweet: Bool? = nil
 }
 
 struct ProofResponse: Codable, Sendable {
@@ -524,13 +525,14 @@ enum ProofEngine {
     }
 
     enum Rewrite: String, CaseIterable, Sendable {
-        case clearer, shorter, professional, friendly
+        case clearer, shorter, professional, friendly, tweet
         var title: String {
             switch self {
             case .clearer: "Clearer"
             case .shorter: "Shorter"
             case .professional: "More Professional"
             case .friendly: "Friendlier"
+            case .tweet: "Rewrite as tweet"
             }
         }
         var goal: String {
@@ -539,6 +541,7 @@ enum ProofEngine {
             case .shorter: "Make it shorter. Remove filler words. Fix every error."
             case .professional: "Make it sound professional and polite. Fix every error."
             case .friendly: "Make it sound warm and friendly. Fix every error."
+            case .tweet: "Fix spelling and grammar. Write one concise post for X in the writer's voice, under 280 characters. Keep attribution and uncertainty. Preserve names, numbers, links, handles and existing hashtags. Add no emoji, hashtags, hook or call to action."
             }
         }
     }
@@ -588,6 +591,9 @@ enum ProofEngine {
             let clock = try! NSRegularExpression(pattern: #"\d ?[ap]\.?m\b"#, options: .caseInsensitive)
             let timed = clock.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)) != nil
             guard links(trimmed) == links(result), timed || digits(trimmed) == digits(result) else { return nil }
+        }
+        if language == nil, style == .tweet {
+            return allowsTweet(result, from: trimmed) ? result : nil
         }
         // Put the writer's outer spaces and line breaks back.
         guard let span = text.range(of: trimmed) else { return result }
@@ -642,13 +648,7 @@ enum ProofEngine {
         "think", "thinks", "believe", "believes", "believed", "wrote"
     ]
 
-    /// True when `candidate` says the same as `source` with the writer's own words: fewer words or a new order.
-    static func isImprovement(_ candidate: String, of source: String) -> Bool {
-        guard !candidate.isEmpty, !candidate.contains(where: \.isNewline) else { return false }
-        let old = words(source), new = words(candidate)
-        guard old.count >= 6, new.count >= 4, new != old, new.count <= old.count else { return false }
-        // A good edit removes a few words. An answer that drops half of the sentence lost meaning.
-        guard new.count * 2 >= old.count else { return false }
+    private static func keepsAttributionAndQualifiers(_ old: [String], _ new: [String]) -> Bool {
         guard old.filter(qualifiers.contains) == new.filter(qualifiers.contains) else { return false }
         // Keep the words through the last reporting verb. Just counting "said" would allow
         // "Alice said we ..." to become "We said we ...". Capitalization alone cannot identify a speaker.
@@ -656,7 +656,63 @@ enum ProofEngine {
             guard let end = words.lastIndex(where: reportingVerbs.contains) else { return [] }
             return words[...end]
         }
-        guard attribution(old) == attribution(new) else { return false }
+        return attribution(old) == attribution(new)
+    }
+
+    private static let socialTag = try! NSRegularExpression(pattern: #"[@#][\p{L}\p{M}\p{N}_]+"#)
+    private static let linksInPost = try! NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+
+    /// Count a web link as 23 characters. Count non-Latin scripts conservatively.
+    static func tweetLength(_ text: String) -> Int {
+        func weight(_ text: Substring) -> Int {
+            text.unicodeScalars.reduce(0) { cost, scalar in
+                let n = scalar.value
+                return cost + (n <= 0x10ff || (0x2000...0x200d).contains(n) ||
+                    (0x2010...0x201f).contains(n) || (0x2032...0x2037).contains(n) ? 1 : 2)
+            }
+        }
+        var total = weight(text[...])
+        for link in linksInPost.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            if let scheme = link.url?.scheme, ["https", "http"].contains(scheme), let r = Range(link.range, in: text) {
+                total += 23 - weight(text[r])
+            }
+        }
+        return total
+    }
+
+    static func allowsTweet(_ candidate: String, from source: String) -> Bool {
+        let old = words(source), new = words(candidate)
+        func tags(_ text: String) -> [String] {
+            socialTag.matches(in: text, range: NSRange(text.startIndex..., in: text)).map { (text as NSString).substring(with: $0.range) }
+        }
+        // Include a name at the start of a post and mixed-case product names such as iPhone.
+        func capitals(_ parts: [String], comparedWith other: [String]) -> [String] {
+            let starters: Set<String> = ["I", "I'm", "I've", "The", "A", "An", "We", "Our", "It", "This", "That", "My", "In", "On", "If"]
+            return parts.enumerated().compactMap { index, word in
+                guard !starters.contains(word), word.contains(where: \.isUppercase) else { return nil }
+                if index == 0, word.first?.isUppercase == true, !word.dropFirst().contains(where: \.isUppercase),
+                   other.contains(word.lowercased()) { return nil }
+                return word
+            }
+        }
+        let sourceParts = tokens(source), resultParts = tokens(candidate)
+        return !new.isEmpty && tweetLength(candidate) <= 280 && !candidate.unicodeScalars.contains {
+            ($0.properties.isEmoji && !$0.isASCII) || $0.value == 0x20e3
+        } && !addsSymbols(candidate, to: source) && tags(source) == tags(candidate) &&
+            protectedTokens(source) == protectedTokens(candidate) &&
+            capitals(sourceParts, comparedWith: resultParts) == capitals(resultParts, comparedWith: sourceParts) &&
+            old.compactMap(numberWord) == new.compactMap(numberWord) && negations(in: source) == negations(in: candidate) &&
+            keepsAttributionAndQualifiers(old, new) && respectsDictionary(candidate, for: source)
+    }
+
+    /// True when `candidate` says the same as `source` with the writer's own words: fewer words or a new order.
+    static func isImprovement(_ candidate: String, of source: String) -> Bool {
+        guard !candidate.isEmpty, !candidate.contains(where: \.isNewline) else { return false }
+        let old = words(source), new = words(candidate)
+        guard old.count >= 6, new.count >= 4, new != old, new.count <= old.count else { return false }
+        // A good edit removes a few words. An answer that drops half of the sentence lost meaning.
+        guard new.count * 2 >= old.count else { return false }
+        guard keepsAttributionAndQualifiers(old, new) else { return false }
         // A new contraction is a change of tone, not an improvement.
         let oldShort = Set(old.filter { $0.contains("'") })
         guard new.allSatisfy({ !$0.contains("'") || oldShort.contains($0) }) else { return false }

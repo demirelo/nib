@@ -1,0 +1,129 @@
+// Real Chromium extension, synthetic X composers and a deterministic Mac helper.
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
+
+const { chromium } = await import(process.env.NIB_PLAYWRIGHT || "playwright");
+const extension = fileURLToPath(new URL("../Browser", import.meta.url));
+const profile = await mkdtemp(path.join(os.tmpdir(), "nib-tweet-"));
+const draft = "We just shipped Nib today.";
+const rewrite = "We shipped Nib today.";
+const fixture = `<!doctype html><style>
+  body{margin:90px} [contenteditable]{width:480px;min-height:50px;border:1px solid;margin:32px 0}
+  </style><main>
+  <div role="textbox" data-testid="tweetTextarea_0" contenteditable id="post"><div><span>${draft}</span></div></div>
+  <div data-testid="tweetTextarea_1"><div role="textbox" contenteditable id="reply">${draft}</div></div>
+  <div data-testid="dmComposerTextInput" contenteditable id="dm">Private message</div>
+  <input id="search" type="search"><button id="publish">Post</button></main>
+  <script>window.posts=0;publish.onclick=()=>window.posts++;</script>`;
+
+let context;
+try {
+  context = await chromium.launchPersistentContext(profile, { channel: "chromium", headless: true,
+    args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`] });
+  const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
+  const page = await context.newPage();
+  await context.route("**/*", route => route.fulfill({ contentType: "text/html", body: fixture }));
+  await worker.evaluate(() => {
+    globalThis.requests = [];
+    chrome.runtime.sendNativeMessage = (host, message) => new Promise(resolve => {
+      globalThis.requests.push({ host, ...message });
+      globalThis.answerTweet = resolve;
+    });
+  });
+  async function buttons() {
+    return worker.evaluate(async url => {
+      const tab = (await chrome.tabs.query({})).find(t => t.url === url);
+      const [frame] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => {
+        const host = document.querySelector("[data-nib-root]");
+        const root = host && chrome.dom.openOrClosedShadowRoot(host);
+        const visible = Array.from(root?.querySelectorAll("button") ?? []).filter(b => b.getClientRects().length);
+        return Object.fromEntries(visible.map(b => {
+          const box = b.getBoundingClientRect();
+          return [b.textContent, [box.x + box.width / 2, box.y + box.height / 2]];
+        }));
+      } });
+      return frame.result;
+    }, page.url());
+  }
+  async function until(probe, description) {
+    const deadline = Date.now() + 5000;
+    do {
+      const result = await probe();
+      if (result) return result;
+      await delay(50);
+    } while (Date.now() < deadline);
+    throw new Error("Timed out waiting for " + description);
+  }
+  const offer = "Rewrite as tweet", use = "Use tweet";
+  const at = label => until(async () => (await buttons())[label], label);
+  const click = async label => page.mouse.click(...await at(label));
+  const requests = () => worker.evaluate(() => globalThis.requests);
+  const respond = value => worker.evaluate(value => globalThis.answerTweet(value), value);
+  async function request(number) {
+    await click(offer);
+    const sent = await until(async () => (await requests())[number - 1], "native request " + number);
+    assert.equal(sent.host, "com.nib.bridge");
+    assert.equal(sent.tweet, true);
+    assert.equal(sent.text.trim(), draft);
+  }
+  async function absent(label) {
+    await delay(450); // Let the normal debounce finish before checking that the button stays hidden.
+    assert.equal((await buttons())[label], undefined, label + " should be hidden on " + page.url());
+  }
+
+  await page.goto("https://x.com/home");
+  await page.locator("#post").click();
+  await at(offer);
+  assert.equal((await requests()).length, 0, "recognition must not start a rewrite");
+  await request(1);
+  await respond({ status: "tweet", replacement: rewrite });
+  await at(use);
+  assert.equal(await page.locator("#post").innerText(), draft, "preview leaves the original intact");
+  await click("Cancel");
+  assert.equal(await page.locator("#post").innerText(), draft);
+
+  await request(2);
+  await page.locator("#reply").click();
+  await respond({ status: "tweet", replacement: rewrite });
+  await absent(use);
+  assert.equal(await page.locator("#reply").innerText(), draft, "a late answer cannot change another composer");
+
+  await request(3);
+  await respond({ status: "tweet", replacement: rewrite });
+  await click(use);
+  assert.equal(await page.locator("#reply").innerText(), rewrite);
+  assert.equal(await page.locator("#post").innerText(), draft);
+  assert.equal(await page.evaluate(() => window.posts), 0);
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+  assert.equal(await page.locator("#reply").innerText(), draft, "Undo restores the draft");
+
+  await page.locator("#post").click();
+  await request(4);
+  await page.locator("#post").fill("A new draft.");
+  await respond({ status: "tweet", replacement: rewrite });
+  await absent(use);
+  assert.equal(await page.locator("#post").innerText(), "A new draft.");
+  await at(offer);
+  await worker.evaluate(() => chrome.storage.local.set({ context: false }));
+  await absent(offer);
+  await worker.evaluate(() => chrome.storage.local.set({ context: true }));
+  await at(offer);
+  for (const field of ["#dm", "#search"]) {
+    await page.locator(field).click();
+    await absent(offer);
+  }
+  for (const url of ["https://x.com/messages/123", "https://x.com/i/chat", "https://example.org/compose"]) {
+    await page.goto(url);
+    await page.locator("#post").click();
+    await absent(offer);
+  }
+  assert.equal((await requests()).length, 4);
+  console.log("X composer detection, accept, cancel, undo, stale drafts and exclusions passed.");
+} finally {
+  await context?.close();
+  await rm(profile, { recursive: true, force: true });
+}

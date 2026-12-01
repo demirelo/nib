@@ -195,7 +195,7 @@ try {
     document.body.replaceChildren(dialog);
     document.querySelector("#modal-post").textContent = text;
     document.addEventListener("focusin", event => {
-      if (!dialog.contains(event.target)) document.querySelector("#back").focus();
+      if (dialog.isConnected && !dialog.contains(event.target)) document.querySelector("#back").focus();
     });
   }, dialogDraft);
   await page.locator("#modal-post").click();
@@ -230,6 +230,20 @@ try {
   assert.equal((await overlay()).focusedButton, "Cancel", "the response preserves keyboard focus");
   await click(use);
   assert.equal(await page.locator("#modal-post").innerText(), "Lunch is packed for the hike.");
+  // X removes the modal subtree on dismissal. A later composer still gets its own controls.
+  await page.evaluate(text => {
+    document.querySelector('[role="dialog"]').remove();
+    const post = document.createElement("div");
+    post.contentEditable = "true";
+    post.dataset.testid = "tweetTextarea_0";
+    post.id = "reopened";
+    post.textContent = text;
+    document.body.append(post);
+  }, draft);
+  await page.locator("#reopened").click();
+  await request(10);
+  await respond({ status: "no-change" });
+  await until(async () => (await overlay()).status.includes("Your draft is unchanged"), "feedback after closing the dialog");
   console.log("X composer detection, accept, cancel, undo, stale drafts and exclusions passed.");
 } finally {
   await context?.close();

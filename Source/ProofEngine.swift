@@ -541,7 +541,7 @@ enum ProofEngine {
             case .shorter: "Make it shorter. Remove filler words. Fix every error."
             case .professional: "Make it sound professional and polite. Fix every error."
             case .friendly: "Make it sound warm and friendly. Fix every error."
-            case .tweet: "Write one alternative X post expressing exactly the same point. Imagine how the author would write it a second time from scratch. Pick a different opening or reverse the order of the clauses when that preserves the point. A spelling or punctuation edit alone is insufficient. Preserve the writer's voice, names, numbers, negation, uncertainty, attribution, links, handles, hashtags and existing emoji. Use at most 280 characters. Add no claims, emoji or hashtags."
+            case .tweet: "Write one alternative X post expressing exactly the same point. Imagine how the author would write it a second time from scratch. Pick a different opening or reverse the order of the clauses when that preserves the point. Fix spelling and grammar as you rephrase. A spelling or punctuation edit alone is insufficient. Preserve the writer's voice, names, numbers, negation, uncertainty, attribution, links, handles, hashtags and existing emoji. Use at most 280 characters. Add no claims, emoji or hashtags."
             }
         }
     }

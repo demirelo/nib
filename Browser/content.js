@@ -113,7 +113,7 @@
     if (!event.isTrusted || !tweetComposer() || editable(active) !== active) return;
     const draft = readEditor(active);
     if (!canOfferTweet(draft)) { update(); return; }
-    snapshot = draft;
+    if (draft.text !== snapshot?.text) update();
     const request = { element: active, url: location.href, text: draft.text, message: "Rewriting tweet…" };
     tweetPreview = request;
     open = true;
@@ -1146,11 +1146,15 @@
     if (event.target === host) return;
     activate(editorEvent(event));
   }, true);
-  listen(document, "focusout", () => {
-    queueMicrotask(() => {
+  listen(document, "focusout", event => {
+    if (host && event.relatedTarget === host) return;
+    // During native Tab navigation Chromium can still report body in a blur microtask.
+    // Let focus settle before hiding the button the user is moving to.
+    setTimeout(() => {
+      if (life.signal.aborted || !active) return;
       const focused = focusedNode();
       if (focused !== host && editable(focused) !== active) clearEditor();
-    });
+    }, 0);
   }, true);
   listen(document, "pointerdown", event => {
     if (event.target === host) return;

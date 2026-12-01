@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 import { setTimeout as delay } from "node:timers/promises";
 
 const { chromium } = await import(process.env.NIB_PLAYWRIGHT || "playwright");
@@ -121,7 +122,36 @@ try {
     await page.locator("#post").click();
     await absent(offer);
   }
-  assert.equal((await requests()).length, 4);
+  // A controlled rich editor stores a second copy of the text in application state.
+  // A DOM-only change can look correct until the next render, then disappear.
+  await page.goto("https://x.com/compose/post");
+  const require = createRequire(process.env.NIB_PLAYWRIGHT || import.meta.url);
+  for (const script of ["react/umd/react.production.min.js", "react-dom/umd/react-dom.production.min.js",
+    "immutable/dist/immutable.min.js", "draft-js/dist/Draft.js"]) {
+    await page.addScriptTag({ path: require.resolve(script) });
+  }
+  await page.evaluate(draft => {
+    const container = document.createElement("div");
+    container.dataset.testid = "tweetTextarea_2";
+    document.body.prepend(container);
+    const { Editor, EditorState, ContentState } = Draft;
+    function Composer() {
+      const [state, setState] = React.useState(() => EditorState.createWithContent(ContentState.createFromText(draft)));
+      globalThis.controlledText = state.getCurrentContent().getPlainText();
+      return React.createElement(Editor, { editorState: state, onChange: setState });
+    }
+    ReactDOM.render(React.createElement(Composer), container);
+  }, draft);
+  const controlled = page.locator('[data-testid="tweetTextarea_2"] [contenteditable=true]');
+  await controlled.click();
+  await request(5);
+  await respond({ status: "tweet", replacement: rewrite });
+  await click(use);
+  await until(() => page.evaluate(text => globalThis.controlledText === text, rewrite), "updated Draft.js state");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+  await until(() => page.evaluate(text => globalThis.controlledText === text, draft), "undo in Draft.js");
+  assert.equal(await page.evaluate(() => window.posts), 0);
+  assert.equal((await requests()).length, 5);
   console.log("X composer detection, accept, cancel, undo, stale drafts and exclusions passed.");
 } finally {
   await context?.close();

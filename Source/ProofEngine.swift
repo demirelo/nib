@@ -541,7 +541,7 @@ enum ProofEngine {
             case .shorter: "Make it shorter. Remove filler words. Fix every error."
             case .professional: "Make it sound professional and polite. Fix every error."
             case .friendly: "Make it sound warm and friendly. Fix every error."
-            case .tweet: "Fix spelling and grammar. Write one concise post for X in the writer's voice, under 280 characters. Keep attribution and uncertainty. Preserve names, numbers, links, handles and existing hashtags. Add no emoji, hashtags, hook or call to action."
+            case .tweet: "Edit this draft into one concise X post of at most 280 characters. Keep the writer's voice. Lead with the main point, cut filler and use direct verbs. Fix spelling and grammar. Preserve the writer's claims, attribution, uncertainty, names, numbers, links, handles and hashtags. Do not add emoji, hashtags, a hook or a call to action."
             }
         }
     }
@@ -564,7 +564,7 @@ enum ProofEngine {
         // A rewrite of a long selection takes much longer than one sentence.
         let current = config
         guard let answer = await limited(.seconds(90), {
-            try? await ask(system: system, user: "<text>\n" + trimmed + "\n</text>", config: current, maxTokens: 1_200)
+            try? await ask(system: system, user: "<text>\n" + trimmed + "\n</text>", config: current, maxTokens: style == .tweet && language == nil ? 420 : 1_200)
         }) else { return nil }
         var result = unwrap(answer, source: trimmed)
         for tag in ["<text>", "</text>"] { result = result.replacingOccurrences(of: tag, with: "") }

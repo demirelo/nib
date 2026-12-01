@@ -168,18 +168,27 @@
     range.selectNodeContents(element);
     selection.removeAllRanges();
     selection.addRange(range);
-    // Collapse only the selection Nib made. Leave a new selection from the user alone.
-    function releaseSelection() {
-      if (focusedNode() !== element || !selection.rangeCount) return;
+    function wholeDraftSelected() {
+      if (focusedNode() !== element || !selection.rangeCount || selection.isCollapsed) return false;
       const selected = selection.getRangeAt(0);
-      if (!selected.collapsed && selected.compareBoundaryPoints(Range.START_TO_START, range) === 0 &&
-          selected.compareBoundaryPoints(Range.END_TO_END, range) === 0) selection.collapseToEnd();
+      if (!element.contains(selected.commonAncestorContainer)) return false;
+      const before = document.createRange(), after = document.createRange();
+      before.selectNodeContents(element);
+      after.selectNodeContents(element);
+      before.setEnd(selected.startContainer, selected.startOffset);
+      after.setStart(selected.endContainer, selected.endOffset);
+      return !before.toString() && !after.toString();
+    }
+    function releaseSelection() {
+      if (wholeDraftSelected()) selection.collapseToEnd();
     }
     // Draft.js owns the text and undo history. Give its paste handler the full selection.
     try {
       if (element.querySelector('[data-contents="true"] [data-offset-key]')) {
         document.dispatchEvent(new Event("selectionchange"));
-        if (!sameTweet(request) || focusedNode() !== element) {
+        // Concurrent React roots commit the selected range after the event handler returns.
+        await new Promise(requestAnimationFrame);
+        if (!sameTweet(request) || !wholeDraftSelected()) {
           releaseSelection();
           failed("The draft changed. Review the current text.");
           return;

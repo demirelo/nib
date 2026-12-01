@@ -27,6 +27,7 @@ try {
     args: [`--disable-extensions-except=${extension}`, `--load-extension=${extension}`] });
   const worker = context.serviceWorkers()[0] ?? await context.waitForEvent("serviceworker");
   const page = await context.newPage();
+  page.on("pageerror", error => console.error("Fixture error:", error.message));
   await context.route("**/*", route => route.fulfill({ contentType: "text/html", body: fixture }));
   await worker.evaluate(() => {
     globalThis.requests = [];
@@ -57,7 +58,12 @@ try {
       if (result) return result;
       await delay(50);
     } while (Date.now() < deadline);
-    throw new Error("Timed out waiting for " + description);
+    const state = await page.evaluate(() => ({
+      text: globalThis.controlledText, selection: globalThis.controlledSelection,
+      visible: document.querySelector('[data-testid="tweetTextarea_2"] [contenteditable]')?.innerText,
+      pasteSelection: globalThis.pasteSelection
+    }));
+    throw new Error("Timed out waiting for " + description + " " + JSON.stringify(state));
   }
   const offer = "Rewrite as tweet", use = "Use tweet";
   const at = label => until(async () => (await buttons())[label], label);
@@ -141,9 +147,11 @@ try {
     container.dataset.testid = "tweetTextarea_2";
     document.body.prepend(container);
     const { Editor, EditorState, ContentState } = Draft;
+    container.addEventListener("paste", () => { globalThis.pasteSelection = globalThis.controlledSelection; }, true);
     function Composer() {
       const [state, setState] = React.useState(() => EditorState.createWithContent(ContentState.createFromText(draft)));
       globalThis.controlledText = state.getCurrentContent().getPlainText();
+      globalThis.controlledSelection = state.getSelection().toJS();
       return React.createElement(Editor, { editorState: state, onChange: setState });
     }
     ReactDOM.createRoot(container).render(React.createElement(Composer));

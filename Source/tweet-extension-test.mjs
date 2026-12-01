@@ -64,12 +64,12 @@ try {
   const click = async label => page.mouse.click(...await at(label));
   const requests = () => worker.evaluate(() => globalThis.requests);
   const respond = value => worker.evaluate(value => globalThis.answerTweet(value), value);
-  async function request(number) {
+  async function request(number, expected = draft) {
     await click(offer);
     const sent = await until(async () => (await requests())[number - 1], "native request " + number);
     assert.equal(sent.host, "com.nib.bridge");
     assert.equal(sent.tweet, true);
-    assert.equal(sent.text.trim(), draft);
+    assert.equal(sent.text.trim(), expected);
   }
   async function absent(label) {
     await delay(450); // Let the normal debounce finish before checking that the button stays hidden.
@@ -151,7 +151,18 @@ try {
   await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
   await until(() => page.evaluate(text => globalThis.controlledText === text, draft), "undo in Draft.js");
   assert.equal(await page.evaluate(() => window.posts), 0);
-  assert.equal((await requests()).length, 5);
+  await controlled.press("End");
+  await controlled.press("Enter");
+  await page.keyboard.insertText("The tests passed.");
+  const multiline = draft + "\nThe tests passed.";
+  const combined = rewrite + " The tests passed.";
+  await request(6, multiline);
+  await respond({ status: "tweet", replacement: combined });
+  await click(use);
+  await until(() => page.evaluate(text => globalThis.controlledText === text, combined), "replace a multi-paragraph Draft.js draft");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+  await until(() => page.evaluate(text => globalThis.controlledText === text, multiline), "restore both paragraphs in Draft.js");
+  assert.equal((await requests()).length, 6);
   console.log("X composer detection, accept, cancel, undo, stale drafts and exclusions passed.");
 } finally {
   await context?.close();

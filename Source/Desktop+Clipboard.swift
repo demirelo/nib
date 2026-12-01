@@ -130,7 +130,7 @@ extension Desktop {
     /// Pastes text over the current selection. Only an explicit Apply uses the clipboard,
     /// and its previous contents come back afterwards.
     /// `landed` tells when the app took the text. Without it Nib cannot know and waits a fixed time.
-    func paste(_ text: String, into pid: pid_t, until landed: (() -> Bool)? = nil) async -> Bool {
+    func paste(_ text: String, into pid: pid_t, ifSelected: (() -> Bool)? = nil, until landed: (() -> Bool)? = nil) async -> Bool {
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return false }
         settleLateCopy()
         let clipboard = NSPasteboard.general
@@ -150,7 +150,7 @@ extension Desktop {
             return false
         }
         let editCount = clipboard.changeCount
-        let posted = shortcut(keyCode(for: "v", fallback: 9), to: pid)
+        let posted = (ifSelected?() ?? true) && shortcut(keyCode(for: "v", fallback: 9), to: pid)
         // The target app reads the clipboard a moment after the key press. If the old clipboard
         // came back before that, a slow app would paste the old clipboard over the selection.
         if posted {

@@ -13,7 +13,14 @@ extension Desktop {
         guard let first = list.first else { return }
         let spot = panelAnchor()
         // Where the user's caret was. Each fix before it in the text moves it by the change in length.
-        let start = lastField.flatMap { CFEqual($0.element, first.draft.element) ? $0.caret : nil }
+        guard var expected = lastField,
+              let current = readField(matching: expected.element, pid: expected.pid),
+              expected.allowsBatchEdit(first.draft, focused: current) else {
+            clear()
+            poll()
+            return
+        }
+        let start = current.caret
         applying = true
         clear()
         Task { [weak self] in
@@ -21,38 +28,32 @@ extension Desktop {
             var done = 0
             var failure: String?
             var caret = start
-            var textChanged = false
             for issue in list {
-                guard let text = self.readAttribute(issue.draft.element, axValue) as? String,
-                      NSMaxRange(issue.draft.range) <= text.utf16.count,
-                      (text as NSString).substring(with: issue.draft.range) == issue.draft.text else {
-                    failure = "the text changed"
-                    textChanged = true
+                guard let field = self.readField(matching: expected.element, pid: expected.pid),
+                      expected.allowsBatchEdit(issue.draft, focused: field) else {
+                    failure = "the field or text changed"
                     break
                 }
                 // `atCaret` stops a caret move after each fix. The caret goes back once, after the last fix.
                 let draft = Draft(pid: issue.draft.pid, element: issue.draft.element, range: issue.draft.range,
                                   text: issue.draft.text, atCaret: true)
-                let field = Field(pid: draft.pid, element: draft.element, text: text, caret: caret ?? NSMaxRange(draft.range))
                 if let reason = await self.apply(issue.fix, to: draft, in: field) {
                     failure = reason
                     break
                 }
+                expected.text = (expected.text as NSString).replacingCharacters(in: draft.range, with: issue.fix)
                 done += 1
                 self.count("applied")
-                if let position = caret {
-                    let length = issue.fix.utf16.count
-                    if position >= NSMaxRange(draft.range) {
-                        caret = position + length - draft.range.length
-                    } else if position > draft.range.location {
-                        // The caret was inside this sentence: it stays, but not past the new end.
-                        caret = min(position, draft.range.location + length)
-                    }
+                let length = issue.fix.utf16.count
+                if caret >= NSMaxRange(draft.range) {
+                    caret += length - draft.range.length
+                } else if caret > draft.range.location {
+                    caret = min(caret, draft.range.location + length)
                 }
             }
-            // Not after "the text changed": then the user is typing and the caret is theirs.
-            if let caret, !textChanged {
-                self.restoreCaret(NSRange(location: caret, length: 0), in: first.draft.element)
+            if failure == nil, let current = self.readField(matching: expected.element, pid: expected.pid),
+               expected.sameText(current) {
+                self.restoreCaret(NSRange(location: caret, length: 0), in: expected.element)
             }
             self.applying = false
             self.note((failure.map { "FAILED apply all after \(done): " + $0 } ?? "applied all \(done)"), app: first.draft.pid)
@@ -130,35 +131,41 @@ extension Desktop {
         // Success means that the editor holds exactly this text. "The text changed" is not enough:
         // a late paste of the old clipboard also changes it.
         let expected = (text as NSString).replacingCharacters(in: range, with: new)
+        func focused() -> Bool { liveEditor(matching: element, pid: pid) != nil }
+        func restoreIfCurrent(_ caret: NSRange?, text: String) {
+            if caret != nil, focused(), matches(text, in: element) { restoreCaret(caret, in: element) }
+        }
         func fail(_ reason: String) -> String {
-            restoreCaret(onFailure, in: element)
+            restoreIfCurrent(onFailure, text: text)
             return reason
         }
-        guard await select(range, expecting: old, in: element) else { return fail("selection refused") }
+        func mayWrite() -> Bool {
+            focused() && matches(text, in: element) && selectionMatches(range, expecting: old, in: element)
+        }
+        guard await select(range, expecting: old, in: element, pid: pid, original: text) else { return fail("selection refused") }
+        guard mayWrite() else { return fail("target changed before replacement") }
         if settable(element, axSelectedText),
            AXUIElementSetAttributeValue(element, axSelectedText, new as CFString) == .success,
            await holds(expected, in: element) {
-            restoreCaret(restore, in: element)
+            restoreIfCurrent(restore, text: expected)
             return nil
         }
         // Paste only into the text as it was. If the direct replacement changed it in some other way,
         // a paste on top would add the fix a second time.
         guard matches(text, in: element) else {
             if matches(expected, in: element) {   // a slow direct replacement that landed after all
-                restoreCaret(restore, in: element)
+                restoreIfCurrent(restore, text: expected)
                 return nil
             }
             return fail("unexpected text after direct replacement")
         }
         // Paste only while the old text is still selected.
-        var stillSelected = ((readAttribute(element, axSelectedText) as? String) ?? "") == old
-        if !stillSelected { stillSelected = await select(range, expecting: old, in: element) }
-        guard stillSelected else { return fail("selection lost before paste") }
-        guard await paste(new, into: pid, until: { self.matches(expected, in: element) }) else {
+        guard mayWrite() else { return fail("target or selection changed before paste") }
+        guard await paste(new, into: pid, ifSelected: mayWrite, until: { self.matches(expected, in: element) }) else {
             return fail("paste not possible")
         }
         if matches(expected, in: element) {
-            restoreCaret(restore, in: element)
+            restoreIfCurrent(restore, text: expected)
             return nil
         }
         return fail(matches(text, in: element) ? "no change after paste" : "unexpected text after paste")
@@ -171,16 +178,21 @@ extension Desktop {
         (readAttribute(element, axValue) as? String).map { plain($0) == plain(expected) } ?? false
     }
 
-    /// Selects a range and confirms that the editor selected exactly the expected text.
-    private func select(_ range: NSRange, expecting text: String, in element: AXUIElement) async -> Bool {
-        guard let value = rangeValue(range),
+    private func selectionMatches(_ range: NSRange, expecting text: String, in element: AXUIElement) -> Bool {
+        guard let selected = selectedRange(element), selected.location == range.location,
+              selected.length == range.length else { return false }
+        if range.length == 0 { return true }
+        guard let selectedText = readAttribute(element, axSelectedText) as? String else { return false }
+        return plain(selectedText) == plain(text)
+    }
+
+    /// After an await the user may already be in another chat.
+    private func select(_ range: NSRange, expecting text: String, in element: AXUIElement, pid: pid_t, original: String) async -> Bool {
+        guard liveEditor(matching: element, pid: pid) != nil, matches(original, in: element),
+              let value = rangeValue(range),
               AXUIElementSetAttributeValue(element, axRange, value) == .success else { return false }
         for _ in 0..<8 {
-            if let selected = selectedRange(element), selected.location == range.location, selected.length == range.length {
-                if range.length == 0 { return true }   // an insertion point selects no text
-                guard let selectedText = readAttribute(element, axSelectedText) as? String else { return false }
-                return plain(selectedText) == plain(text)
-            }
+            if selectionMatches(range, expecting: text, in: element) { return true }
             try? await Task.sleep(for: .milliseconds(25))
         }
         return false

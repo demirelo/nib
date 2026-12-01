@@ -70,6 +70,18 @@ struct Tests {
         expect(!issue(second).draft.matches(shortened), "a sentence removed before a click is never edited")
         let otherField = Field(pid: getpid(), element: AXUIElementCreateSystemWide(), text: text, caret: field.caret)
         expect(!issue(second).draft.matches(otherField), "repeated text in a different field is not the target")
+        // Apply All works backwards. After the second occurrence was fixed, these are the
+        // conditions for the *next* edit, even if the target words still match.
+        let after = (text as NSString).replacingCharacters(in: second, with: issue(second).fix)
+        let expected = Field(pid: getpid(), element: element, text: after, caret: field.caret)
+        let change = issue(first).draft
+        expect(expected.allowsBatchEdit(change, focused: expected), "batch continues after its own edit")
+        let switched = Field(pid: getpid(), element: otherField.element, text: after, caret: 0)
+        expect(!expected.allowsBatchEdit(change, focused: switched), "batch stops when another chat in the same app takes focus")
+        expect(!expected.allowsBatchEdit(change, focused: nil), "batch stops when focus is unavailable")
+        let typed = Field(pid: getpid(), element: element, text: after + "!", caret: after.utf16.count + 1)
+        expect(!expected.allowsBatchEdit(change, focused: typed), "batch stops when the user edits outside the next sentence")
+
     }
 
     /// The copy of the browser extension that the user loads. Files only, in a temporary folder.

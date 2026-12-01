@@ -132,7 +132,9 @@ try {
   const require = createRequire(process.env.NIB_PLAYWRIGHT || import.meta.url);
   for (const script of ["react/umd/react.production.min.js", "react-dom/umd/react-dom.production.min.js",
     "immutable/dist/immutable.min.js", "draft-js/dist/Draft.js"]) {
-    await page.addScriptTag({ path: require.resolve(script) });
+    const [name, ...parts] = script.split("/");
+    const root = path.dirname(require.resolve(name + "/package.json"));
+    await page.addScriptTag({ path: path.join(root, ...parts) });
   }
   await page.evaluate(draft => {
     const container = document.createElement("div");

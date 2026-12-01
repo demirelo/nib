@@ -362,8 +362,12 @@ struct Tests {
         ] { expect(!keep(candidate, source), "reject a tweet that changes: " + source) }
         expect(ProofEngine.tweetLength("https://example.com/a/very/long/path") == 23, "links use X's shortened length")
         expect(ProofEngine.tweetLength("茶 x") == 4, "CJK characters count twice")
+        let original = "We are not done, the build still needs tests."
+        expect(!keep("We are not done. The build still needs tests.", original), "punctuation alone is not a new tweet")
+        expect(!keep("We aren't done. The build still needs tests.", original), "a contraction alone is not a new tweet")
+        expect(keep("The build still needs tests. We are not done.", original), "a clean draft can get fresh phrasing")
         let long = String(repeating: "a", count: 280)
-        expect(keep(long, long) && !keep(long + "a", long), "enforce a 280-character post")
+        expect(keep(long, "just " + long) && !keep(long + "a", "just " + long), "enforce a 280-character post")
     }
 
     static func guards() {

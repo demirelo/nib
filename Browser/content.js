@@ -98,8 +98,8 @@
     return /^tweetTextarea_\d+$/.test(marker?.dataset.testid ?? "") && active.isContentEditable;
   }
 
-  function canOfferTweet() {
-    return tweetComposer() && snapshot?.text.trim() && snapshot.text.length <= 3000 && !snapshot.text.includes(placeholder) &&
+  function canOfferTweet(draft = snapshot) {
+    return tweetComposer() && draft?.text.trim() && draft.text.length <= 3000 && !draft.text.includes(placeholder) &&
       !active.querySelector('[contenteditable="false"], img, video');
   }
 
@@ -110,14 +110,17 @@
   }
 
   async function rewriteTweet(event) {
-    if (!event.isTrusted || !canOfferTweet()) return;
-    const request = { element: active, url: location.href, text: snapshot.text, message: "Rewriting tweet…" };
+    if (!event.isTrusted || !tweetComposer() || editable(active) !== active) return;
+    const draft = readEditor(active);
+    if (!canOfferTweet(draft)) { update(); return; }
+    snapshot = draft;
+    const request = { element: active, url: location.href, text: draft.text, message: "Rewriting tweet…" };
     tweetPreview = request;
-    if (!sameTweet(request)) { tweetPreview = null; return; }
     open = true;
     renderPanel();
+    // Pointer users keep writing in the composer. Keyboard users enter the preview directly.
+    if (event.detail === 0) focusPanel();
     position();
-    focusPanel();
     let response;
     try { response = await chrome.runtime.sendMessage({ type: "nib:tweet", text: request.text }); } catch { /* helper offline */ }
     if (!sameTweet(request)) {
@@ -128,7 +131,7 @@
       request.result = response.replacement;
     } else {
       const messages = {
-        "no-change": "No suitable rewrite. Your draft is unchanged.",
+        "no-change": "No rewrite suggested. Your draft is unchanged.",
         unavailable: "No model is available. Check the model in the Nib Mac app.",
         disabled: "Tweet rewrites are paused for this page.",
         invalid: "This draft cannot be rewritten.",
@@ -139,7 +142,6 @@
     }
     renderPanel();
     position();
-    focusPanel();
   }
 
   async function useTweet(event, request) {
@@ -486,7 +488,8 @@
     if (!host?.isConnected) return;
     try {
       // An old browser does not know ":modal" and throws here.
-      const modal = active?.closest?.("dialog:modal") ?? null;
+      // Page-managed compose dialogs also trap focus and treat outside clicks as dismissal.
+      const modal = active?.closest?.('dialog:modal, [role="dialog"], [role="alertdialog"]') ?? null;
       const home = modal ?? document.documentElement;
       if (host.parentNode !== home) {
         if (host.matches(":popover-open")) host.hidePopover();
@@ -535,12 +538,19 @@
     if (!open) return;
     if (tweetPreview) {
       const request = tweetPreview;
-      const heading = makeElement("div", "head");
-      heading.append(makeElement("strong", "", "Tweet rewrite"), makeButton("Cancel", "minor", closePanel));
-      const message = makeElement("p", "tweet-preview", request.result ?? request.message);
-      message.setAttribute("role", "status");
-      panel.replaceChildren(heading, message);
-      if (request.result) panel.append(makeButton("Use tweet", "fix", event => useTweet(event, request)));
+      // Keep the same controls while the model or the ordinary checker updates the preview.
+      // Removing a focused button can send focus outside the dialog and dismiss the result.
+      if (request.statusNode?.parentNode !== panel) {
+        const heading = makeElement("div", "head");
+        heading.append(makeElement("strong", "", "Tweet rewrite"), makeButton("Cancel", "minor", closePanel));
+        request.statusNode = makeElement("p", "tweet-preview");
+        request.statusNode.setAttribute("role", "status");
+        request.useButton = makeButton("Use tweet", "fix", event => useTweet(event, request));
+        panel.replaceChildren(heading, request.statusNode, request.useButton);
+      }
+      const text = request.result ?? request.message;
+      if (request.statusNode.textContent !== text) request.statusNode.textContent = text;
+      request.useButton.hidden = !request.result;
       return;
     }
     const heading = makeElement("div", "head");
@@ -1035,6 +1045,11 @@
       // A check is already due and will read the newest text. A new delay for each change would
       // put the check off for ever in an editor that never rests.
       if (!snapshot && timer) return;
+      if (tweetPreview && records.some(record => record.type === "attributes")) {
+        // Recheck eligibility and text. Changing an accessible label alone keeps the preview.
+        update();
+        return;
+      }
       // Many editors rebuild their nodes while the text stays the same. The marks must not flash then:
       // read the text first, and keep the marks when it did not change.
       if (snapshot && engine && !records.some(record => record.type === "attributes")) {

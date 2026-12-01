@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+- An explicit tweet rewrite asks for another way to express the same idea. Nib retries once if the model only repeats the draft or changes punctuation or contractions.
+
+- **Rewrite as tweet** keeps its preview inside the X compose dialog. A pointer click leaves the caret in the draft. Progress, model errors and the **No rewrite suggested** result stay visible when the editor refreshes its label.
+
 ## 0.3.0
 
 - Nib recognizes X post and reply composers. Click **Rewrite as tweet** to preview a draft from your local model. **Use tweet** applies it. Editing or switching drafts discards the preview.

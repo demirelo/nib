@@ -77,6 +77,9 @@ struct Tests {
         let expected = Field(pid: getpid(), element: element, text: after, caret: field.caret)
         let change = issue(first).draft
         expect(expected.allowsBatchEdit(change, focused: expected), "batch continues after its own edit")
+        let spaced = Field(pid: expected.pid, element: expected.element, text: expected.text.replacingOccurrences(of: " ", with: "\u{00a0}"), caret: expected.caret)
+        expect(expected.allowsBatchEdit(change, focused: spaced), "batch accepts editor-normalized spaces")
+        expect(!Field.sameEditorText("é", "e\u{0301}"), "batch rejects a normalization that moves UTF-16 ranges")
         let switched = Field(pid: getpid(), element: otherField.element, text: after, caret: 0)
         expect(!expected.allowsBatchEdit(change, focused: switched), "batch stops when another chat in the same app takes focus")
         expect(!expected.allowsBatchEdit(change, focused: nil), "batch stops when focus is unavailable")
@@ -336,6 +339,12 @@ struct Tests {
         let keep = ProofEngine.allowsTweet
         expect(ProofEngine.Rewrite.allCases.contains(.tweet), "tweet style appears in the rewrite picker")
         expect(keep("We shipped Nib today.", "We just shipped Nib today."), "a tweet can remove filler")
+        expect(keep("We shipped Nib. It works.", "We shipped Nib. Really, it works."), "remove sentence-opening filler")
+        expect(keep("We shipped Nib. Shipped it today.", "We shipped Nib. We just shipped it today."), "capitalize a verb at a later sentence boundary")
+        expect(!keep("We shipped Nib. It works.", "We shipped Nib. Alice tested it."), "preserve a name starting a later sentence")
+        expect(keep("We shipped Nib 🚀", "We just shipped Nib 🚀"), "keep the writer's emoji")
+        expect(!keep("We shipped Nib", "We shipped Nib 🚀"), "do not drop the writer's emoji")
+        expect(ProofEngine.tweetLength("👨‍👩‍👧") == 2 && ProofEngine.tweetLength("1️⃣") == 2, "count a joined emoji as one weighted character")
         expect(keep("Shipped Nib today.", "We just shipped Nib today."), "a verb can move to the start")
         expect(keep("Alice said we might ship Nib in 2 days.", "Alice said we might just ship Nib in 2 days."), "keep names, numbers and uncertainty")
         expect(keep("@team shipped Nib: https://example.com/v1 #tools", "@team just shipped Nib: https://example.com/v1 #tools"), "keep a link, mention and hashtag")

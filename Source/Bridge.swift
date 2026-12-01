@@ -47,9 +47,9 @@ struct Bridge {
         // A message with text is a sentence to check, also when it holds a "log" field.
         if let request = try? JSONDecoder().decode(ProofRequest.self, from: data) {
             if request.tweet == true {
-                guard request.text.utf16.count <= ProofEngine.maxRewriteLength else { return ProofResponse(id: id, status: "invalid") }
-                let result = await ProofEngine.rewrite(request.text, style: .tweet)
-                return ProofResponse(id: id, status: result == nil ? "no-change" : "tweet", replacement: result)
+                var response = await ProofEngine.rewriteResponse(request.text, style: .tweet)
+                response.id = id
+                return response
             }
             var response = await ProofEngine.limited(requestTimeout) { () -> ProofResponse? in
                 if request.improve == true {

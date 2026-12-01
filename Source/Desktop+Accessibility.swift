@@ -144,11 +144,12 @@ extension Desktop {
         return (application.processIdentifier, element)
     }
 
-    func readField(matching target: AXUIElement? = nil, pid: pid_t? = nil) -> Field? {
+    func readField(matching target: AXUIElement? = nil, pid: pid_t? = nil, allowSelection: Bool = false) -> Field? {
         guard let (pid, element) = liveEditor(matching: target, pid: pid) else { return nil }
-        guard let selection = selectedRange(element), selection.length == 0,
+        guard let selection = selectedRange(element), allowSelection || selection.length == 0,
               let text = readAttribute(element, axValue) as? String, !text.isEmpty, text.utf16.count <= 30_000,
-              selection.location >= 0, selection.location <= text.utf16.count else { return nil }
+              selection.location >= 0, selection.location <= text.utf16.count,
+              selection.length >= 0, selection.length <= text.utf16.count - selection.location else { return nil }
         return Field(pid: pid, element: element, text: text, caret: selection.location)
     }
 

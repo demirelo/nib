@@ -541,7 +541,7 @@ enum ProofEngine {
             case .shorter: "Make it shorter. Remove filler words. Fix every error."
             case .professional: "Make it sound professional and polite. Fix every error."
             case .friendly: "Make it sound warm and friendly. Fix every error."
-            case .tweet: "Edit this draft into one concise X post of at most 280 characters. Keep the writer's voice. Lead with the main point, cut filler and use direct verbs. Fix spelling and grammar. Preserve the writer's claims, attribution, uncertainty, names, numbers, links, handles and hashtags. Do not add emoji, hashtags, a hook or a call to action."
+            case .tweet: "Edit this draft into one concise X post of at most 280 characters. Keep the writer's voice. Lead with the main point, cut filler and use direct verbs. Fix spelling and grammar. Preserve the writer's claims, attribution, uncertainty, names, numbers, links, handles, hashtags and existing emoji. Do not add emoji, hashtags, a hook or a call to action."
             }
         }
     }
@@ -550,8 +550,14 @@ enum ProofEngine {
 
     /// Rewrites a selection in a chosen style, or translates it when `language` is set.
     static func rewrite(_ text: String, style: Rewrite = .clearer, translateTo language: String? = nil) async -> String? {
+        await rewriteResponse(text, style: style, translateTo: language).replacement
+    }
+
+    static func rewriteResponse(_ text: String, style: Rewrite = .clearer, translateTo language: String? = nil) async -> ProofResponse {
+        let unchanged = ProofResponse(status: "no-change")
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, text.utf16.count <= maxRewriteLength else { return nil }
+        guard !trimmed.isEmpty, text.utf16.count <= maxRewriteLength else { return ProofResponse(status: "invalid") }
+        guard modelAvailable else { return ProofResponse(status: "unavailable") }
         let task = language.map { "Translate it into \($0). Keep the tone." }
             ?? ("Rewrite it. " + style.goal + " Keep the language of the text.")
         let system = """
@@ -563,23 +569,27 @@ enum ProofEngine {
             """
         // A rewrite of a long selection takes much longer than one sentence.
         let current = config
-        guard let answer = await limited(.seconds(90), {
-            try? await ask(system: system, user: "<text>\n" + trimmed + "\n</text>", config: current, maxTokens: style == .tweet && language == nil ? 420 : 1_200)
-        }) else { return nil }
+        let response = await limited(.seconds(90)) { () -> ProofResponse? in
+            let limit = style == .tweet && language == nil ? 420 : 1_200
+            guard let answer = try? await ask(system: system, user: "<text>\n" + trimmed + "\n</text>", config: current, maxTokens: limit)
+            else { return ProofResponse(status: "unavailable") }
+            return ProofResponse(status: "rewrite", replacement: answer)
+        } ?? ProofResponse(status: "timeout")
+        guard let answer = response.replacement else { return response }
         var result = unwrap(answer, source: trimmed)
         for tag in ["<text>", "</text>"] { result = result.replacingOccurrences(of: tag, with: "") }
         result = result.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !result.isEmpty, result != trimmed, result.utf16.count <= max(200, trimmed.utf16.count * 3),
-              !result.lowercased().hasPrefix("i cannot"), !result.lowercased().hasPrefix("i can't") else { return nil }
+              !result.lowercased().hasPrefix("i cannot"), !result.lowercased().hasPrefix("i can't") else { return unchanged }
         // A rewrite reuses the writer's words. An answer with mostly new words is something else, such as
         // a reply to a question in the text.
         if language == nil {
             let source = Set(words(trimmed)), output = Set(words(result))
-            guard !output.isEmpty, source.intersection(output).count * 10 >= output.count * 3 else { return nil }
+            guard !output.isEmpty, source.intersection(output).count * 10 >= output.count * 3 else { return unchanged }
         }
         // The numbers and links of the writer must survive. A rewrite may move them, so the order is free.
         if language == nil {
-            guard protectedTokens(trimmed).sorted() == protectedTokens(result).sorted() else { return nil }
+            guard protectedTokens(trimmed).sorted() == protectedTokens(result).sorted() else { return unchanged }
         } else {
             // A translation writes numbers the way of its language: "1,000" becomes "1.000", "5%" becomes "5 %".
             // So only the digits are compared there, and links. Clock times with am or pm change their digits
@@ -590,14 +600,14 @@ enum ProofEngine {
             }
             let clock = try! NSRegularExpression(pattern: #"\d ?[ap]\.?m\b"#, options: .caseInsensitive)
             let timed = clock.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)) != nil
-            guard links(trimmed) == links(result), timed || digits(trimmed) == digits(result) else { return nil }
+            guard links(trimmed) == links(result), timed || digits(trimmed) == digits(result) else { return unchanged }
         }
         if language == nil, style == .tweet {
-            return allowsTweet(result, from: trimmed) ? result : nil
+            return allowsTweet(result, from: trimmed) ? ProofResponse(status: "tweet", replacement: result) : unchanged
         }
         // Put the writer's outer spaces and line breaks back.
-        guard let span = text.range(of: trimmed) else { return result }
-        return text.replacingCharacters(in: span, with: result)
+        let replacement = text.range(of: trimmed).map { text.replacingCharacters(in: $0, with: result) } ?? result
+        return ProofResponse(status: "rewrite", replacement: replacement)
     }
 
     // MARK: Improvements
@@ -665,10 +675,16 @@ enum ProofEngine {
     /// Count a web link as 23 characters. Count non-Latin scripts conservatively.
     static func tweetLength(_ text: String) -> Int {
         func weight(_ text: Substring) -> Int {
-            text.unicodeScalars.reduce(0) { cost, scalar in
-                let n = scalar.value
-                return cost + (n <= 0x10ff || (0x2000...0x200d).contains(n) ||
-                    (0x2010...0x201f).contains(n) || (0x2032...0x2037).contains(n) ? 1 : 2)
+            text.reduce(0) { cost, character in
+                let scalars = character.unicodeScalars
+                if scalars.contains(where: { $0.properties.isEmojiPresentation || $0.value == 0x20e3 || $0.value == 0xfe0f }) {
+                    return cost + 2
+                }
+                return scalars.reduce(cost) { subtotal, scalar in
+                    let n = scalar.value
+                    return subtotal + (n <= 0x10ff || (0x2000...0x200d).contains(n) ||
+                        (0x2010...0x201f).contains(n) || (0x2032...0x2037).contains(n) ? 1 : 2)
+                }
             }
         }
         var total = weight(text[...])
@@ -685,22 +701,30 @@ enum ProofEngine {
         func tags(_ text: String) -> [String] {
             socialTag.matches(in: text, range: NSRange(text.startIndex..., in: text)).map { (text as NSString).substring(with: $0.range) }
         }
-        // Include a name at the start of a post and mixed-case product names such as iPhone.
-        func capitals(_ parts: [String], comparedWith other: [String]) -> [String] {
-            let starters: Set<String> = ["I", "I'm", "I've", "The", "A", "An", "We", "Our", "It", "This", "That", "My", "In", "On", "If"]
-            return parts.enumerated().compactMap { index, word in
-                guard !starters.contains(word), word.contains(where: \.isUppercase) else { return nil }
-                if index == 0, word.first?.isUppercase == true, !word.dropFirst().contains(where: \.isUppercase),
-                   other.contains(word.lowercased()) { return nil }
-                return word
+        // A capital in the middle of a sentence can mark a name. At a sentence boundary,
+        // ordinary words can also take a capital or disappear when filler is removed.
+        func capitals(_ text: String, comparedWith other: Set<String>) -> [String] {
+            let starterWords: Set<String> = ["I", "I'm", "I've", "The", "A", "An", "We", "Our", "It", "This", "That",
+                "My", "In", "On", "If", "And", "But", "So", "Really", "Thanks", "Finally", "Just", "Also"]
+            let sentences = NLTokenizer(unit: .sentence)
+            sentences.string = text
+            return sentences.tokens(for: text.startIndex..<text.endIndex).flatMap { range in
+                tokens(String(text[range])).enumerated().compactMap { index, word -> String? in
+                    guard word != "I", !word.hasPrefix("I'"), word.contains(where: \.isUppercase) else { return nil }
+                    if index == 0, starterWords.contains(word) { return nil }
+                    if index == 0, word.first?.isUppercase == true, !word.dropFirst().contains(where: \.isUppercase),
+                       other.contains(word.lowercased()) { return nil }
+                    return word
+                }
             }
         }
-        let sourceParts = tokens(source), resultParts = tokens(candidate)
-        return !new.isEmpty && tweetLength(candidate) <= 280 && !candidate.unicodeScalars.contains {
-            ($0.properties.isEmoji && !$0.isASCII) || $0.value == 0x20e3
-        } && !addsSymbols(candidate, to: source) && tags(source) == tags(candidate) &&
+        func emoji(_ text: String) -> String {
+            text.filter { $0.unicodeScalars.contains { ($0.properties.isEmoji && !$0.isASCII) || $0.value == 0x20e3 } }
+        }
+        return !new.isEmpty && tweetLength(candidate) <= 280 && emoji(source) == emoji(candidate) &&
+            !addsSymbols(candidate, to: source) && tags(source) == tags(candidate) &&
             protectedTokens(source) == protectedTokens(candidate) &&
-            capitals(sourceParts, comparedWith: resultParts) == capitals(resultParts, comparedWith: sourceParts) &&
+            capitals(source, comparedWith: Set(tokens(candidate))) == capitals(candidate, comparedWith: Set(tokens(source))) &&
             old.compactMap(numberWord) == new.compactMap(numberWord) && negations(in: source) == negations(in: candidate) &&
             keepsAttributionAndQualifiers(old, new) && respectsDictionary(candidate, for: source)
     }

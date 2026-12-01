@@ -88,6 +88,10 @@ try {
   assert.equal(await page.locator("#post").innerText(), draft);
 
   await request(2);
+  await click("Cancel");
+  await click(offer);
+  await at("Cancel");
+  assert.equal((await requests()).length, 2, "a retry shares the unfinished generation for this draft");
   await page.locator("#reply").click({ position: { x: 8, y: 12 } });
   await respond({ status: "tweet", replacement: rewrite });
   await absent(use);
@@ -140,7 +144,7 @@ try {
       globalThis.controlledText = state.getCurrentContent().getPlainText();
       return React.createElement(Editor, { editorState: state, onChange: setState });
     }
-    ReactDOM.render(React.createElement(Composer), container);
+    ReactDOM.createRoot(container).render(React.createElement(Composer));
   }, draft);
   const controlled = page.locator('[data-testid="tweetTextarea_2"] [contenteditable=true]');
   await controlled.click();
@@ -156,11 +160,13 @@ try {
   await controlled.press("Enter");
   await page.keyboard.insertText("The tests passed.");
   const multiline = draft + "\nThe tests passed.";
-  const combined = rewrite + " The tests passed.";
+  const combined = rewrite + "\nThe tests passed.";
   await request(6, multiline);
   await respond({ status: "tweet", replacement: combined });
   await click(use);
   await until(() => page.evaluate(text => globalThis.controlledText === text, combined), "replace a multi-paragraph Draft.js draft");
+  await absent("Close");
+  await absent("Cancel");
   await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
   await until(() => page.evaluate(text => globalThis.controlledText === text, multiline), "restore both paragraphs in Draft.js");
   assert.equal((await requests()).length, 6);

@@ -3,8 +3,8 @@
 ## 0.3.0
 
 - Nib recognizes X post and reply composers. Click **Rewrite as tweet** to preview a draft from your local model. **Use tweet** applies it. Editing or switching drafts discards the preview.
-- The Mac rewrite menu and Nib editor also offer **Rewrite as tweet**. Nib checks the proposed text against the standard post length and screens for changes to names, links, numbers, mentions and hashtags.
-- English style suggestions preserve attribution and uncertainty. **Apply All** in Mac apps stops if the focused field or text changes.
+- The Mac rewrite menu and Nib editor also offer **Rewrite as tweet**. Nib checks the proposed text against the standard post length and screens for changes to names, links, numbers, mentions, hashtags and existing emoji.
+- English style suggestions preserve attribution and uncertainty. **Apply All** in Mac apps stops if the focused field or text changes. It handles editors that insert nonbreaking spaces or leave corrected text selected.
 
 ## 0.2.5
 

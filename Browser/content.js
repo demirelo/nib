@@ -127,35 +127,63 @@
     if (response?.status === "tweet" && typeof response.replacement === "string" && response.replacement.trim()) {
       request.result = response.replacement;
     } else {
-      request.message = response?.status === "no-change" ? "No suitable rewrite. Your draft is unchanged." :
-        "Tweet rewrite is unavailable. Check the model in the Nib Mac app and its browser connection.";
+      const messages = {
+        "no-change": "No suitable rewrite. Your draft is unchanged.",
+        unavailable: "No model is available. Check the model in the Nib Mac app.",
+        disabled: "Tweet rewrites are paused for this page.",
+        invalid: "This draft cannot be rewritten.",
+        busy: "Your Mac is finishing another tweet. Try again in a moment.",
+        timeout: "The model took too long. You can try again."
+      };
+      request.message = messages[response?.status] ?? "Could not reach Nib. Check the browser connection in the Mac app.";
     }
     renderPanel();
     position();
     focusPanel();
   }
 
-  function useTweet(event, request) {
-    if (!event.isTrusted || !request.result) return;
+  async function useTweet(event, request) {
+    if (!event.isTrusted || !request.result || request.applying) return;
     if (!sameTweet(request)) {
       if (tweetPreview === request) { tweetPreview = null; open = false; update(); }
       return;
     }
     const element = request.element;
+    request.applying = true;
     element.focus({ preventScroll: true });
-    if (!sameTweet(request) || focusedNode() !== element) return;
     const selection = window.getSelection();
-    if (!selection) return;
+    function failed(message) {
+      if (tweetPreview && tweetPreview !== request) return;
+      tweetPreview = null;
+      if (active === element && location.href === request.url && tweetComposer()) {
+        open = true;
+        update(message);
+      }
+    }
+    if (!selection || !sameTweet(request) || focusedNode() !== element) {
+      failed("The draft changed. Review the current text.");
+      return;
+    }
     const range = document.createRange();
     range.selectNodeContents(element);
     selection.removeAllRanges();
     selection.addRange(range);
-    // Draft.js owns the text and undo history. Its paste handler replaces the selected
-    // blocks in application state. Editing the DOM directly can desync the next keystroke.
+    // Collapse only the selection Nib made. Leave a new selection from the user alone.
+    function releaseSelection() {
+      if (focusedNode() !== element || !selection.rangeCount) return;
+      const selected = selection.getRangeAt(0);
+      if (!selected.collapsed && selected.compareBoundaryPoints(Range.START_TO_START, range) === 0 &&
+          selected.compareBoundaryPoints(Range.END_TO_END, range) === 0) selection.collapseToEnd();
+    }
+    // Draft.js owns the text and undo history. Give its paste handler the full selection.
     try {
       if (element.querySelector('[data-contents="true"] [data-offset-key]')) {
         document.dispatchEvent(new Event("selectionchange"));
-        if (!sameTweet(request) || focusedNode() !== element) return;
+        if (!sameTweet(request) || focusedNode() !== element) {
+          releaseSelection();
+          failed("The draft changed. Review the current text.");
+          return;
+        }
         const transfer = new DataTransfer();
         transfer.setData("text/plain", request.result);
         element.dispatchEvent(new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true }));
@@ -163,10 +191,16 @@
         document.execCommand("insertText", false, request.result);
       }
     } catch { /* unsupported editor */ }
-    const applied = readEditor(element).text.trim() === request.result.trim();
-    tweetPreview = null;
-    open = !applied;
-    update(applied ? "" : "The editor did not accept the rewrite.");
+    if (tweetPreview === request) { tweetPreview = null; open = false; position(); }
+    // A controlled editor can render after its paste handler returns.
+    await new Promise(requestAnimationFrame);
+    if (active !== element || location.href !== request.url || !tweetComposer() || focusedNode() !== element || tweetPreview) return;
+    const normalized = text => text.replace(/\r\n?/g, "\n").trim();
+    const actual = normalized(readEditor(element).text);
+    if (actual === normalized(request.result)) { update(); return; }
+    releaseSelection();
+    failed(actual === normalized(request.text) ? "The editor did not accept the rewrite." :
+      "The editor changed part of the draft. Use Undo to restore it.");
   }
 
   const hostCss = "all:initial!important;position:fixed!important;inset:0!important;width:auto!important;height:auto!important;margin:0!important;padding:0!important;border:0!important;background:transparent!important;overflow:visible!important;pointer-events:none!important;z-index:2147483647!important;";

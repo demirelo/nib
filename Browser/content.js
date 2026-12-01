@@ -150,7 +150,10 @@
     }
     const element = request.element;
     request.applying = true;
+    const controlled = element.querySelector('[data-contents="true"] [data-offset-key]') !== null;
     element.focus({ preventScroll: true });
+    // Draft.js ignores selection events while committing the state change caused by focus.
+    if (controlled) await new Promise(requestAnimationFrame);
     const selection = window.getSelection();
     function failed(message) {
       if (tweetPreview && tweetPreview !== request) return;
@@ -166,6 +169,12 @@
     }
     const range = document.createRange();
     range.selectNodeContents(element);
+    const parts = readEditor(element).segments;
+    if (controlled && parts.length) {
+      // Text-node endpoints map to Draft.js block offsets without a selection recovery render.
+      range.setStart(parts[0].node, 0);
+      range.setEnd(parts.at(-1).node, parts.at(-1).node.length);
+    }
     selection.removeAllRanges();
     selection.addRange(range);
     function wholeDraftSelected() {
@@ -184,8 +193,8 @@
     }
     // Draft.js owns the text and undo history. Give its paste handler the full selection.
     try {
-      if (element.querySelector('[data-contents="true"] [data-offset-key]')) {
-        document.dispatchEvent(new Event("selectionchange"));
+      if (controlled) {
+        element.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, composed: true }));
         // Concurrent React roots commit the selected range after the event handler returns.
         await new Promise(requestAnimationFrame);
         if (!sameTweet(request) || !wholeDraftSelected()) {

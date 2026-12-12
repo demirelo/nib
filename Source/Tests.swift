@@ -27,6 +27,7 @@ struct Tests {
         liveIssues()
         correctionCarets()
         setupGuide()
+        await updateChecks()
         await modelChoiceOrder()
         logic()
         guards()
@@ -151,6 +152,83 @@ struct Tests {
         expect(!WelcomeWindow.addedText(browser: "Chrome").contains("Connected"),
                "opening the Extensions page does not confirm installation")
         expect(WelcomeWindow.addedText(browser: nil).contains("Open a supported browser"), "missing browser recovery")
+    }
+
+    /// Use the real menu and a fake release. This test neither contacts GitHub nor opens a browser.
+    static func updateChecks() async {
+        let root = "https://github.com/demirelo/nib/releases/download"
+        let installer = URL(string: root + "/v0.10.0/Nib-0.10.0.dmg")!
+        func result(installed: String = "0.9.9", tag: String = "v0.10.0", state: String = "uploaded",
+                    url: String? = nil, draft: Bool = false, preview: Bool = false, status: Int = 200) -> NibUpdate {
+            let asset = ["name": "Nib-0.10.0.dmg", "state": state, "browser_download_url": url ?? installer.absoluteString]
+            let data = try! JSONSerialization.data(withJSONObject: [
+                "tag_name": tag, "assets": [asset], "draft": draft, "prerelease": preview
+            ] as [String: Any])
+            return NibUpdate.response(installed: installed, data: data, status: status)
+        }
+        expect(result() == .available("0.10.0", installer), "0.10.0 follows 0.9.9")
+        expect(result(installed: "0.10.0") == .current, "no download of the installed version")
+        expect(result(installed: "0.10.1") == .ahead("0.10.0"), "no downgrade of a development build")
+        expect(result(installed: "1.0.0") == .ahead("0.10.0"), "major version takes priority")
+        expect(result(state: "new") == .missing("0.10.0"), "a pending upload is not a download")
+        expect(result(url: "https://example.org/Nib-0.10.0.dmg") == .missing("0.10.0"), "only offer Nib's own installer")
+        expect(result(url: root + "/v0.9.0/Nib-0.9.0.dmg") == .missing("0.10.0"), "require the installer for this tag")
+        expect(result(draft: true) == .failed && result(preview: true) == .failed, "ignore drafts and previews")
+        for tag in ["0.10.0", "v1.0", "v1..0", "v2.0.0-rc1", "v1.0.0/other", "v1.0.-1", "v１.0.0"] {
+            expect(result(tag: tag) == .failed, "ignore a malformed release tag " + tag)
+        }
+        expect(result(installed: "") == .failed, "an unknown local version never triggers an update")
+        expect(result(status: 429) == .limited && result(status: 403) == .limited, "explain GitHub limits")
+        expect(result(status: 500) == .failed, "ignore failed responses")
+        expect(NibUpdate.response(installed: "0.4.0", data: Data(), status: 200) == .failed, "empty response")
+        let request = NibUpdate.request
+        expect(request.httpMethod == "GET" && request.httpBody == nil &&
+               request.url?.absoluteString == "https://api.github.com/repos/demirelo/nib/releases/latest",
+               "the manual check sends only a fixed release request")
+
+        var calls = 0, opened = [URL](), shown: NSWindow?
+        let menu = NSMenu()
+        let updates = UpdateWindow(installed: "0.9.9", check: { _ in
+            calls += 1
+            return calls == 1 ? .failed : .available("0.10.0", installer)
+        }, open: { opened.append($0); return true }, present: { shown = $0 })
+        updates.addItem(to: menu)
+        menu.update()
+        await Task.yield()
+        expect(menu.items.first?.title == "Check for Updates…" && calls == 0 && shown == nil,
+               "opening the menu does not contact GitHub")
+        menu.performActionForItem(at: 0)
+        menu.performActionForItem(at: 0)
+        await updates.task?.value
+        expect(calls == 1 && shown != nil && opened.isEmpty, "repeat clicks share a single check")
+        func button(_ title: String, in view: NSView?) -> NSButton? {
+            guard let view, !view.isHidden else { return nil }
+            if let button = view as? NSButton, button.title == title { return button }
+            for child in view.subviews {
+                if let found = button(title, in: child) { return found }
+            }
+            return nil
+        }
+        button("Try Again", in: shown?.contentView)?.performClick(nil)
+        await updates.task?.value
+        expect(calls == 2 && opened.isEmpty, "retry offers the update without downloading it")
+        let download = button("Download 0.10.0", in: shown?.contentView)
+        if let content = shown?.contentView, let download {
+            content.layoutSubtreeIfNeeded()
+            let frame = download.convert(download.bounds, to: content)
+            expect(content.bounds.insetBy(dx: 8, dy: 8).contains(frame), "the download button fits inside the window")
+        } else {
+            expect(false, "the window shows a download button for a newer release")
+        }
+        download?.performClick(nil)
+        expect(opened == [installer], "only the download button opens the verified release URL")
+        shown?.close()
+        menu.performActionForItem(at: 0)
+        let pending = updates.task
+        shown?.close()
+        await pending?.value
+        expect(pending?.isCancelled == true && opened == [installer], "closing the window cancels the check")
+        expect(calls == 2, "closing before the task starts skips the request entirely")
     }
 
     static func modelChoiceOrder() async {

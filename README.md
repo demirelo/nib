@@ -4,7 +4,7 @@
 
 **Nib checks grammar and spelling on your Mac.** It works in Mac apps and Chromium browsers. No account, cloud service or subscription required.
 
-[**Download Nib 0.4.0 for Mac**](https://github.com/demirelo/nib/releases/download/v0.4.0/Nib-0.4.0.dmg) · [Install](#install) · [Update](#update) · [Release notes](https://github.com/demirelo/nib/releases/tag/v0.4.0)
+[**Download Nib 0.4.1 for Mac**](https://github.com/demirelo/nib/releases/download/v0.4.1/Nib-0.4.1.dmg) · [Install](#install) · [Update](#update) · [Release notes](https://github.com/demirelo/nib/releases/tag/v0.4.1)
 
 Requires an Apple silicon Mac with macOS 26 or later.
 
@@ -12,8 +12,9 @@ Type a sentence and pause. Click a suggestion to apply it. In Mac apps, you can 
 
 <img src="docs/suggestion.png" width="720" alt="A message with two typos and a wrong word. Nib underlines them and offers the corrected sentence.">
 
-## New in 0.4.0
+## New in 0.4
 
+- **Check for updates on demand.** Starting with 0.4.1, click the nib icon in the menu bar and choose **Check for Updates…**. Nib contacts GitHub only when you ask.
 - **Try a correction immediately.** The setup guide lets you fix a sample sentence before you grant access to other apps. Browser and model setup are optional.
 - **Keep your place.** Nib keeps the cursor with your text after a correction. In the browser, moving through an unchanged draft skips repeat checks.
 - **Fix several errors at once.** In a plain browser text field, click **+N** to review suggestions. Choose **Apply N fixes** to apply the corrections. Press **Command–Z** once to undo them.
@@ -28,7 +29,7 @@ Type a sentence and pause. Click a suggestion to apply it. In Mac apps, you can 
 
 ## Install
 
-1. Download and open [Nib-0.4.0.dmg](https://github.com/demirelo/nib/releases/download/v0.4.0/Nib-0.4.0.dmg).
+1. Download and open [Nib-0.4.1.dmg](https://github.com/demirelo/nib/releases/download/v0.4.1/Nib-0.4.1.dmg).
 2. Drag **Nib** to **Applications**. Open Nib from **Applications**.
 3. Apple has not notarized this build. If macOS blocks the first launch, click **Done**. Follow the instructions in the installer window to open **Privacy & Security** and click **Open Anyway**.
 
@@ -57,9 +58,13 @@ The optional extension works in Chrome, Brave, Edge, Arc, Opera, Vivaldi and Chr
 
 ## Update
 
-1. Quit Nib from the menu bar. Replace the copy in **Applications** with the new one and open it.
+Click the nib icon in the menu bar and choose **Check for Updates…**. Nib compares your version with the latest stable release on GitHub. If a newer installer is available, click **Download** to open it in your browser. Nib never checks or installs updates in the background.
+
+**Using 0.4.0 or earlier?** Download the disk image from the [latest release](https://github.com/demirelo/nib/releases/latest) once to get the new menu item.
+
+1. Open the disk image. Quit Nib from the menu bar. Replace the copy in **Applications** with the new one and open it.
 2. If Nib asks for Accessibility access again, turn on **Nib** in **System Settings → Privacy & Security → Accessibility**.
-3. If you use the extension, open your browser’s **Extensions** page and click **Reload** for Nib. Reload any open tabs where you want suggestions. The Nib popup should show **v0.4.0**.
+3. If you use the extension, open your browser’s **Extensions** page and click **Reload** for Nib. Reload any open tabs where you want suggestions. The Nib popup should show the new version.
 
 ## Use
 
@@ -105,7 +110,8 @@ The default setting uses Apple’s on-device model when available. For a differe
 
 ## Privacy
 
-- Nib sends nothing to other machines. The optional model server must be on this Mac.
+- Nib checks your writing on your Mac. The optional model server must be on this Mac.
+- **Check for Updates…** requests the latest release from GitHub. The request contains no drafts, app settings or installed version. Your browser handles downloads.
 - Nib does not save your drafts. It saves your settings, your dictionary and your snippets.
 - The extension can read the text fields on all sites. It checks them inside the page. With the Mac model on, it sends sentences to the Nib helper on the same Mac, and only after you type.
 - For **Check document**, the extension asks Google Docs for the text of that document, with your own sign-in, and only when you click.

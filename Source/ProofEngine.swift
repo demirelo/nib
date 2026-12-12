@@ -100,8 +100,8 @@ private final class ConfigBox: @unchecked Sendable {
     }
 }
 
-/// Refuses redirects. A server on this Mac must not forward the writer's sentence to another host.
-private final class NoRedirect: NSObject, URLSessionTaskDelegate, Sendable {
+/// Keep each request on its original host. Never forward a sentence or an update check.
+final class NoRedirect: NSObject, URLSessionTaskDelegate, Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
         completionHandler(nil)

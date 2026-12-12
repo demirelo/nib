@@ -113,6 +113,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let overlay = Overlay()
     let editor = FloatingEditor()
     private let settings = SettingsWindow()
+    private let updates = UpdateWindow()
     private let welcome = WelcomeWindow()
     var underlines: Bool { preferences.object(forKey: "underlines") as? Bool ?? true }
     var autocomplete: Bool { preferences.bool(forKey: "autocomplete") }
@@ -222,6 +223,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
         open.keyEquivalentModifierMask = [.control, .option]
         menu.addItem(.separator())
         menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        updates.addItem(to: menu)
         // Everything that is used less often.
         let more = NSMenu()
         appInstructionsItem = more.addItem(withTitle: "Instructions for This App…", action: #selector(editAppInstructions(_:)), keyEquivalent: "")

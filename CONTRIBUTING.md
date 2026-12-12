@@ -39,7 +39,7 @@ CI runs the logic tests and the browser tests. CI does not run `--eval`, because
 1. **Record the sentence first.** When a suggestion is wrong, add the sentence to `Source/eval-cases.tsv` under `reported` before you fix it. The first lines of the file explain the format.
 2. **A fix needs a test that fails without it.** Add the test, see it fail, then fix the code. Swift tests are in `Source/Tests.swift`. Browser tests are in `Source/browser-test.js`.
 3. **Correct, never rewrite.** Do not weaken the guard that drops model answers that change the wording.
-4. **Text stays on the device.** Do not add network calls. Do not write draft text to a log or to the settings.
+4. **Text stays on the device.** Do not add network calls. Keep the existing manual GitHub release check separate from writing and the browser helper. Do not write draft text to a log or to the settings.
 5. **Update the docs.** If the behaviour changes, change `README.md` and `PRIVACY.md` in the same pull request.
 
 ## File map
@@ -67,6 +67,7 @@ Files can move. Check the folders if this list does not match.
 | `Editor.swift` | The editor window for apps that Nib cannot read. |
 | `Settings.swift` | The settings window. |
 | `Welcome.swift` | The setup guide with an offline example, Accessibility, optional browser setup and model choice. |
+| `Updates.swift` | The manual update window. It compares stable versions and offers the matching GitHub disk image. |
 | `BrowserExtension.swift` | Keeps the user's copy of the extension in a normal folder, the same as the copy in the app. |
 | `ElectronAccess.swift` | Decides when an Electron app, such as Signal, needs the second Accessibility switch. |
 | `Icon.swift` | The drawing of the Nib mark, for the app, the menu bar and the extension. |

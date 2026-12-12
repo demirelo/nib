@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- Choose **Check for Updates…** in the Mac menu bar to compare your installed version with the latest stable release on GitHub.
+- Click **Download** to get the matching installer in your browser. You decide when to replace Nib. The app never checks for updates in the background.
+
 ## 0.4.0
 
 - Try a correction in **Get started** before granting Accessibility access. The guide updates when you turn on Nib. Browser and model settings have their own tabs.

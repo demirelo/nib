@@ -182,6 +182,50 @@ try {
   const logLines = () => worker.evaluate(() => seen.filter(message => message.type === "nib:log").map(message => message.line));
   const toMac = () => worker.evaluate(() => fake.sent.filter(message => message.log).map(message => message.log));
 
+  // Caret movement keeps the local findings. A different draft or preference must invalidate them.
+  const navigation = await open("plain");
+  await navigation.focus("#t");
+  await navigation.waitForSelector("[data-nib-root]");
+  const moves = await worker.evaluate(async address => {
+    const tab = (await chrome.tabs.query({})).find(item => item.url === address);
+    const [frame] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => {
+      const field = document.querySelector("#t");
+      const original = nibCheck;
+      const root = chrome.dom.openOrClosedShadowRoot(document.querySelector("[data-nib-root]"));
+      const line = root.querySelector(".line");
+      let scans = 0;
+      globalThis.nibCheck = (...args) => { scans++; return original(...args); };
+      const move = offset => {
+        field.setSelectionRange(offset, offset);
+        field.dispatchEvent(new KeyboardEvent("keyup", { key: "ArrowLeft", bubbles: true }));
+      };
+      for (let i = 0; i < 12; i++) move(i);
+      const repeats = scans;
+      const keptMark = !!line && line === root.querySelector(".line");
+      const width = line?.getBoundingClientRect().width;
+      field.style.fontSize = "26px";
+      move(1);
+      const remeasured = root.querySelector(".line")?.getBoundingClientRect().width > width * 1.4;
+      // Some frameworks replace the value without an input event.
+      field.value = "We met in order to write teh report.\nI recieved it.";
+      move(field.value.length);
+      const first = root.querySelector(".chip-label").textContent;
+      move(1);
+      return { repeats, scans, keptMark, remeasured, first, second: root.querySelector(".chip-label").textContent };
+    } });
+    return frame.result;
+  }, navigation.url());
+  expect(moves.repeats === 0 && moves.scans === 1, "scan once per changed draft: " + JSON.stringify(moves));
+  expect(moves.keptMark, "caret movement alone keeps the existing underline");
+  expect(moves.remeasured, "a font change moves the underline even if the text box does not resize");
+  expect(moves.first === "received" && moves.second === "the", "the chip follows the caret between sentences");
+  expect((await statusOf(navigation))?.issues === 3, "local corrections and style appear together");
+  await worker.evaluate(() => chrome.storage.local.set({ style: false, "word:recieved": true }));
+  await navigation.waitForTimeout(250);
+  expect((await statusOf(navigation))?.issues === 1, "changing style and dictionary refreshes the same draft");
+  await navigation.close();
+  await worker.evaluate(() => chrome.storage.local.remove(["style", "word:recieved"]));
+
   // A field in a closed shadow root is checked again after each change, and a click inside keeps it.
   const closed = await open("closed");
   await closed.mouse.click(100, 60);

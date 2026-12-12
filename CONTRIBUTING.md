@@ -19,7 +19,9 @@ The browser tests need only Node. They also run on Linux.
 | `bash Source/test.sh` | Builds and runs the Swift logic tests, then the Node browser tests. |
 | `bash Source/test.sh --browser` | Runs only the Node browser tests. It compiles no Swift. |
 | `bash Source/test.sh --eval` | Also scores the checkers on the sentences in `Source/eval-cases.tsv`. This needs Apple's on-device model or a local model server. |
-| `NIB_PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs node Source/extension-test.mjs` | Loads the real extension in Chromium and tests it. `test.sh` also runs it if `NIB_PLAYWRIGHT` is set. |
+| `NIB_PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs bash Source/test.sh --browser` | Runs the browser checks and the real extension, correction and popup tests in Chromium. |
+| `NIB_PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs node Source/tweet-extension-test.mjs` | Tests tweet drafts. Install React, Draft.js and the other test packages listed in `.github/workflows/tests.yml`. |
+| `NIB_PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs node Source/navigation-benchmark.mjs` | Times synchronous caret movement in a long, unchanged draft after five warmup events. Pass another build’s `Browser` directory as an argument to compare. |
 | `bash Source/install.sh [folder]` | Builds, tests, installs `Nib.app` into the folder and opens it. The default folder is the repository folder. It stops at the first failure. It quits a running Nib first. |
 | `bash Source/make-icons.sh` | Draws all icons again from `Source/Icon.swift`. It writes `Browser/icons/nib-*.png` and `Source/AppIcon.icns`. Commit both. |
 | `bash Source/make-dmg.sh` | Builds, tests and makes `Source/Build/Nib-<version>.dmg`. |
@@ -64,7 +66,7 @@ Files can move. Check the folders if this list does not match.
 | `Overlay.swift` | The underlines over the text field, and the picture helper for `--render`. |
 | `Editor.swift` | The editor window for apps that Nib cannot read. |
 | `Settings.swift` | The settings window. |
-| `Welcome.swift` | The setup guide: permission, model choice, browser extension, first try. |
+| `Welcome.swift` | The setup guide with an offline example, Accessibility, optional browser setup and model choice. |
 | `BrowserExtension.swift` | Keeps the user's copy of the extension in a normal folder, the same as the copy in the app. |
 | `ElectronAccess.swift` | Decides when an Electron app, such as Signal, needs the second Accessibility switch. |
 | `Icon.swift` | The drawing of the Nib mark, for the app, the menu bar and the extension. |
@@ -72,6 +74,8 @@ Files can move. Check the folders if this list does not match.
 | `Tests.swift` | The logic tests and the scoring run. |
 | `eval-cases.tsv` | Labelled sentences for the scoring run. |
 | `browser-test.js` | Logic tests for the browser checker. They run in Node. |
+| `worker-test.js` | Node tests for pending model requests and late replies. |
+| `correction-test.mjs`, `popup-test.mjs` | Chromium tests for corrections, caret position, Undo and the toolbar popup. |
 | `extension-test.mjs` | The test that loads the real extension in Chromium. It needs Playwright. |
 | `Info.plist` | The app's property list: version, bundle id, URL scheme. |
 | `AppIcon.icns` | The app icon. `make-icons.sh` makes it. |

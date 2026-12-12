@@ -34,22 +34,14 @@ extension Desktop {
                     failure = "the field or text changed"
                     break
                 }
-                // `atCaret` stops a caret move after each fix. The caret goes back once, after the last fix.
-                let draft = Draft(pid: issue.draft.pid, element: issue.draft.element, range: issue.draft.range,
-                                  text: issue.draft.text, atCaret: true)
-                if let reason = await self.apply(issue.fix, to: draft, in: field) {
+                if let reason = await self.apply(issue, in: field, caret: caret, batch: true) {
                     failure = reason
                     break
                 }
-                expected.text = (expected.text as NSString).replacingCharacters(in: draft.range, with: issue.fix)
+                expected.text = (expected.text as NSString).replacingCharacters(in: issue.draft.range, with: issue.fix)
+                caret = issue.mappedCaret(caret)
                 done += 1
                 self.count("applied")
-                let length = issue.fix.utf16.count
-                if caret >= NSMaxRange(draft.range) {
-                    caret += length - draft.range.length
-                } else if caret > draft.range.location {
-                    caret = min(caret, draft.range.location + length)
-                }
             }
             if failure == nil, let current = self.readField(matching: expected.element, pid: expected.pid, allowSelection: done > 0),
                expected.sameText(current, allowNormalizedSpaces: true) {
@@ -95,7 +87,7 @@ extension Desktop {
         clear()
         Task { [weak self] in
             guard let self else { return }
-            let failure = await self.apply(shown.fix, to: draft, in: field)
+            let failure = await self.apply(shown, in: field, caret: field.caret)
             self.applying = false
             if let failure { self.report(failure, at: spot, app: draft.pid) } else { self.note("applied", app: draft.pid); self.count("applied") }
         }
@@ -103,21 +95,16 @@ extension Desktop {
 
     /// Replaces the sentence with its correction. Returns nil on success, or the reason it failed.
     /// It tries the changed words first, then the whole sentence; for each, direct replacement, then paste.
-    private func apply(_ replacement: String, to draft: Draft, in field: Field) async -> String? {
-        let edit = ProofEngine.edit(from: draft.text, to: replacement)
-        let small = NSRange(location: draft.range.location + edit.range.location, length: edit.range.length)
-        let attempts = [(range: small, old: edit.original, new: edit.replacement),
-                        (range: draft.range, old: draft.text, new: replacement)]
+    private func apply(_ issue: Issue, in field: Field, caret: Int, batch: Bool = false) async -> String? {
+        let draft = issue.draft
+        // Apply All restores the caret once. On failure, keep the position after the last successful fix.
+        let restore = batch ? nil : NSRange(location: issue.mappedCaret(caret), length: 0)
         var reasons: [String] = []
-        for (index, attempt) in attempts.enumerated() {
-            // A fix away from the caret must not move the caret.
-            let shift = attempt.new.utf16.count - attempt.range.length
-            let restore: NSRange? = draft.atCaret ? nil :
-                NSRange(location: field.caret >= NSMaxRange(attempt.range) ? field.caret + shift : field.caret, length: 0)
+        for attempt in issue.attempts {
             guard let reason = await replace(attempt.range, old: attempt.old, new: attempt.new, in: draft.element,
                                              pid: draft.pid, text: field.text, restore: restore,
-                                             onFailure: NSRange(location: field.caret, length: 0)) else { return nil }
-            reasons.append((index == 0 ? "words: " : "sentence: ") + reason)
+                                             onFailure: NSRange(location: caret, length: 0)) else { return nil }
+            reasons.append((attempt.range == draft.range ? "sentence: " : "words: ") + reason)
         }
         return reasons.joined(separator: "; ")
     }

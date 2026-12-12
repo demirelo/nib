@@ -2,49 +2,68 @@
 
 # Nib
 
-**Private grammar and spelling suggestions for your Mac.** Nib checks what you type in most desktop apps and in Chromium browsers. Everything runs on your device. Nothing you write leaves your Mac.
+**Nib checks grammar and spelling on your Mac.** It works in Mac apps and Chromium browsers. No account, cloud service or subscription required.
 
-Type, pause for a second, and Nib shows the fix. Click it, or press **⌃⌥↩**, and the text is corrected in place.
+[**Download Nib 0.4.0 for Mac**](https://github.com/demirelo/nib/releases/download/v0.4.0/Nib-0.4.0.dmg) · [Install](#install) · [Update](#update) · [Release notes](https://github.com/demirelo/nib/releases/tag/v0.4.0)
+
+Requires an Apple silicon Mac with macOS 26 or later.
+
+Type a sentence and pause. Click a suggestion to apply it. In Mac apps, you can also press **Control–Option–Return**.
 
 <img src="docs/suggestion.png" width="720" alt="A message with two typos and a wrong word. Nib underlines them and offers the corrected sentence.">
 
+## New in 0.4.0
+
+- **Try a correction immediately.** The setup guide lets you fix a sample sentence before you grant access to other apps. Browser and model setup are optional.
+- **Keep your place.** Nib keeps the cursor with your text after a correction. In the browser, moving through an unchanged draft skips repeat checks.
+- **Fix several errors at once.** In a plain browser text field, click **+N** to review suggestions. Choose **Apply N fixes** to apply the corrections. Press **Command–Z** once to undo them.
+
 ## Features
 
-- **Private by design.** No account, no cloud, no telemetry. The checks run on your Mac.
-- **Works where you write.** Mail, chat and notes apps on the Mac, and web pages in Chrome, Brave, Edge, Arc and Vivaldi.
-- **Reads the sentence, not only the word.** An on-device model fixes errors that a spell checker cannot see: `their going to be late`, `I went two the store`.
-- **Keeps your wording.** The grammar checker screens corrections for changes to names, numbers and meaning. `gonna` and `lol` stay as you wrote them.
-- **Suggests improvements.** For a sentence without errors, Nib can offer a tighter version in your own words. In English, it checks for changes such as removing “might” or dropping “Alice said.” A star marks it, so you can tell it from a correction.
-- **Speaks your language.** Text in German, French, Spanish and other languages gets fixes in that language.
-- **Checks Google Docs.** One click lists the fixes for a whole document.
-- **More tools on the Mac.** Explain a fix, rewrite or translate a selection, read it aloud, snippets, a personal dictionary, and your own instructions per app.
-- **Your choice of model.** Apple's on-device model needs no setup. A larger model from Ollama or LM Studio finds more.
+- **Sentence checks.** A local model can catch a wrong word even when the spelling is correct, as in “I went two the store.” It can also check German, French, Spanish and other languages.
+- **Optional style suggestions.** A star marks a suggestion to improve a sentence. In English, Nib checks for changes to meaning, such as removing “might” or dropping “Alice said.”
+- **Writing tools.** In Mac apps, ask Nib to explain a fix, rewrite or translate a selection, or read it aloud. Add snippets and dictionary entries. Set separate instructions for each app.
+- **Browser tools.** [Check a Google Doc](#google-docs) or [preview a rewrite on X](#drafting-a-tweet). You decide which changes to apply.
+- **Local processing.** Use basic checks, Apple’s on-device model, or a model you run in Ollama or LM Studio. Nib collects no telemetry.
 
 ## Install
 
-You need an Apple silicon Mac with macOS 26 or later.
+1. Download and open [Nib-0.4.0.dmg](https://github.com/demirelo/nib/releases/download/v0.4.0/Nib-0.4.0.dmg).
+2. Drag **Nib** to **Applications**. Open Nib from **Applications**.
+3. Apple has not notarized this build. If macOS blocks the first launch, click **Done**. Follow the instructions in the installer window to open **Privacy & Security** and click **Open Anyway**.
 
-1. Get `Nib-<version>.dmg` from the [Releases](https://github.com/demirelo/nib/releases) page and open it.
-2. Drag **Nib** to the **Applications** folder and open it.
-3. macOS blocks the first launch, because Apple has not checked the app. Click **Done**, then follow the steps in the installer window: they open **Privacy & Security**, where you click **Open Anyway**.
+### Try your first correction
 
-A setup guide then takes you through the rest: the Accessibility permission, the choice of model, and the browser extension.
+In **Get started**, click **✓ received** or press **Control–Option–Return**. Nib changes “I recieved the report.” to “I received the report.” You can try this without a model or any permissions.
 
-<img src="docs/setup-guide.png" width="420" alt="The setup guide with four steps: permission, model, browser, try it.">
+To get suggestions in Mac apps, click **Open Accessibility Settings…** and turn on **Nib**. The guide updates automatically. If Nib is missing, click **+** in Accessibility and select **Nib.app**. **Show Nib in Finder** shows you the right copy.
+
+Open Notes and type the same sentence. Pause for a moment, then click the suggestion. Nib uses Apple’s model when available. Spelling and basic grammar work without a model.
+
+To return to the guide, click the nib icon in the menu bar and choose **More → Setup Guide…**.
+
+<img src="docs/setup-guide.png" width="530" alt="Get started with a sample correction and a button to open Accessibility Settings.">
 
 To build from source instead, see [CONTRIBUTING.md](CONTRIBUTING.md). In short: `bash Source/install.sh`.
 
 ### Browser extension
 
-A browser does not let an app add an extension, so one step is yours.
+The optional extension works in Chrome, Brave, Edge, Arc, Opera, Vivaldi and Chromium.
 
-1. In the setup guide, click **Add to Browser**. Nib opens the Extensions page of your browser and shows the folder **Nib Browser Extension** in Finder.
+1. In the setup guide, choose **Browser → Add to Browser**. Nib opens the Extensions page of your browser and shows the folder **Nib Browser Extension** in Finder.
 2. On the Extensions page, turn on **Developer mode**.
 3. Drag the folder onto the page.
+4. Open a website and click the Nib extension icon. The popup tells you if Nib can check that page.
 
-After an update of Nib, reload the extension on the Extensions page.
+## Update
+
+1. Quit Nib from the menu bar. Replace the copy in **Applications** with the new one and open it.
+2. If Nib asks for Accessibility access again, turn on **Nib** in **System Settings → Privacy & Security → Accessibility**.
+3. If you use the extension, open your browser’s **Extensions** page and click **Reload** for Nib. Reload any open tabs where you want suggestions. The Nib popup should show **v0.4.0**.
 
 ## Use
+
+### Mac shortcuts
 
 | Action | How |
 |---|---|
@@ -62,6 +81,12 @@ The Nib menu in the menu bar names the app in front and says what Nib sees there
 
 Terminals, code editors, password managers and remote desktop tools are never checked. Password fields are never checked.
 
+## Browser suggestions
+
+Click a suggestion to apply it. Click **+N** or press **Option–Shift–L** to review the list. To pause checks on one site, open the Nib popup and turn off **Check this site**.
+
+**Apply N fixes** appears in plain text fields when the list shows all suggestions and at least two corrections qualify. Nib leaves style suggestions and spelling guesses for you to review. In rich text, apply each fix separately to keep formatting.
+
 ### Drafting a tweet
 
 Start writing a post or reply on X with the Nib extension enabled. **Rewrite as tweet** appears beside the draft. Click it to ask your Mac model for a freshly worded tweet that keeps your point, even when your draft is already grammatical. Click **Use tweet** to put the preview in the composer, or **Cancel** to keep writing. The extra checks for attribution and uncertainty are tuned for English. You decide when to post. Editing the draft or moving to another composer discards the preview.
@@ -74,9 +99,9 @@ Google Docs draws its text as a picture, so Nib cannot check there while you typ
 
 <img src="docs/check-document.png" width="720" alt="The Check document panel beside a document. It lists three fixes with the old words struck out and the new words in bold.">
 
-### A larger model
+## Choose a model (optional)
 
-Apple's model is small. To find more errors and get better suggestions, install [Ollama](https://ollama.com), run `ollama pull qwen3`, and choose the model in **Settings… → Model**. Nib accepts a model server on this Mac only, so your text still stays on your device.
+The default setting uses Apple’s on-device model when available. For a different model, start Ollama or LM Studio on your Mac and load a model. For example, with [Ollama](https://ollama.com) installed, run `ollama pull qwen3`. Open **More → Setup Guide… → Model**, choose **Ollama or LM Studio on this Mac** and select the model.
 
 ## Privacy
 
@@ -90,13 +115,12 @@ The full policy is in [PRIVACY.md](PRIVACY.md).
 
 ## Accuracy
 
-`bash Source/test.sh --eval` scores Nib on labelled sentences. Results on one Mac, for 16 sentences with errors and 12 correct sentences that were not used to tune the rules:
+`bash Source/test.sh --eval` scores Nib on labelled sentences. One run on a Mac gave these results on the `fresh` set of 15 sentences with errors and 15 correct sentences.
 
 | Mode | Exact fixes | False alarms |
 |---|---|---|
-| Without a model | 2 of 16 | 0 of 12 |
-| Apple's model | 13 of 16 | 0 of 12 |
-| `qwen3` through Ollama | 15 of 16 | 0 of 12 |
+| Without a model | 4 of 15 | 0 of 15 |
+| Apple's model | 12 of 15 | 0 of 15 |
 
 The sets are small, and model answers vary a little between runs. A correct sentence can still get a wrong suggestion. If you see one, please [report the sentence](https://github.com/demirelo/nib/issues).
 
@@ -110,7 +134,7 @@ The sets are small, and model answers vary a little between runs. A correct sent
 
 ## Troubleshooting
 
-- **No suggestion shows.** Open the Nib menu. The line under the app name says why. In the browser, click the Nib icon in the toolbar: the popup says what Nib does on that page.
+- **No suggestion shows.** Open the Nib menu. The line under the app name says why. In the browser, click the Nib icon in the toolbar to check the page status.
 - **The permission is on, but Nib says it is missing.** Remove **Nib** from the Accessibility list, add `Nib.app` again with the plus button, and restart Nib.
 - **A click on a suggestion changes nothing.** Select the text and press **⌃⌥P**.
 - **No sentence fixes in the browser.** Choose **More → Connect Browsers…** in the Nib menu and reload the extension.

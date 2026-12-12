@@ -3,6 +3,7 @@
 // One long-lived connection to the Mac companion. The companion keeps its model warm between sentences.
 const host = "com.nib.bridge";
 const waiting = new Map();
+const inFlight = new Map();
 const cache = new Map();
 let port = null;
 let nextId = 1;
@@ -12,12 +13,13 @@ function settle(id, result) {
   const entry = waiting.get(id);
   if (!entry) return;
   waiting.delete(id);
+  inFlight.delete(entry.key);
   clearTimeout(entry.timer);
   if (result.status === "model" || result.status === "no-change" || result.status === "improve") {
     if (cache.size >= 400) cache.delete(cache.keys().next().value);
-    cache.set(entry.text, result);
+    cache.set(entry.key, result);
   }
-  entry.reply(result);
+  for (const reply of entry.replies) reply(result);
 }
 
 function connect() {
@@ -63,11 +65,19 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   // An improvement request asks about style. It has its own cache entry.
   const improve = message.improve === true;
   // The site is part of the key: a page must not learn from a fast answer what another site wrote.
-  const key = originOf(sender) + "\u0000" + message.text + "\u0001" + before + (improve ? "\u0002improve" : "");
+  const origin = originOf(sender);
+  const site = origin && origin !== "null" ? origin : sender.documentId;
+  const key = JSON.stringify([site, !!sender.tab.incognito, message.text, before, improve]);
   const known = cache.get(key);
   if (known) {
     reply(known);
     return;
+  }
+  // Moving the caret can request the same check again while the helper is still working.
+  const pending = inFlight.get(key);
+  if (pending) {
+    pending.replies.push(reply);
+    return true;
   }
   const channel = connect();
   if (!channel) {
@@ -75,7 +85,9 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
     return;
   }
   const id = nextId++;
-  waiting.set(id, { text: key, reply, timer: setTimeout(() => settle(id, { status: "timeout" }), 30000) });
+  const entry = { key, replies: [reply], timer: setTimeout(() => settle(id, { status: "timeout" }), 30000) };
+  waiting.set(id, entry);
+  inFlight.set(key, entry);
   try {
     channel.postMessage({ id, text: message.text, ...(before ? { before } : {}), ...(improve ? { improve: true } : {}) });
   } catch {

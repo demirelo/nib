@@ -763,7 +763,7 @@ enum ProofEngine {
         guard added.count <= 1, added.allSatisfy({ $0.count <= 4 && !turning.contains($0) && negation($0, language: language) == nil })
         else { return false }
         // Numbers, links and names stay, and stay in their order: "Alice owes Bob" is not "Bob owes Alice".
-        guard protectedTokens(source) == protectedTokens(candidate) else { return false }
+        guard protectedTokens(source) == protectedTokens(candidate), keepsNonProse(candidate, from: source) else { return false }
         let oldNames = names(in: source), newNames = names(in: candidate)
         func ordered(_ own: (first: String?, inner: [String]), _ other: (first: String?, inner: [String])) -> [String] {
             // The first word has a capital in every sentence. It counts as a name only when the other
@@ -841,7 +841,7 @@ enum ProofEngine {
         let sourceWords = words(source)
         let outputWords = words(replacement)
         guard !sourceWords.isEmpty, !outputWords.isEmpty else { return false }
-        guard protectedTokens(source) == protectedTokens(replacement) else { return false }
+        guard protectedTokens(source) == protectedTokens(replacement), keepsNonProse(replacement, from: source) else { return false }
         // A short sentence can hold several typos. The wording check below stops real rewrites.
         let edits = wordDistance(sourceWords, outputWords)
         guard edits <= max(2, min(8, sourceWords.count / 2 + 2)) else { return false }
@@ -1360,7 +1360,7 @@ enum ProofEngine {
         (clauseStart + #"(I|we|you|they) doesn['’]t\b"#, "$1 don't"),
         // Only with the subject at a clause start: "The money I had went to rent." is right.
         (clauseStart + #"((?:I|we|you|they|he|she|it) (?:have|has|had)) went\b"#, "$1 gone"),
-        (clauseStart + #"((?:I|we|you|they|he|she|it) (?:have|has|had)) saw\b"#, "$1 seen"),
+        (clauseStart + #"((?:I|we|you|they|he|she|it) (?:have|has|had)) saw\b(?![ -](?:blades?|teeth|marks?)\b)"#, "$1 seen"),
         (clauseStart + #"((?:I|we|you|they|he|she|it) (?:have|has|had)) wrote\b"#, "$1 written"),
         (clauseStart + #"((?:I|we|you|they|he|she|it) (?:have|has|had)) took\b"#, "$1 taken"),
         (clauseStart + #"((?:I|we|you|they|he|she|it) (?:have|has|had)) did\b(?! not\b)(?!n)"#, "$1 done"),
@@ -1402,13 +1402,38 @@ enum ProofEngine {
         return String(String(output).prefix(limit))
     }
 
+    // Both local checkers must leave code, links, tags, paths and file names alone.
+    private static let nonProse = try! NSRegularExpression(
+        pattern: #"`[^`]*`|https?://\S+|www\.\S+|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}|(?<!\S)\S*[/\\_]\S*|[@#]\w+|\b[\w-]+(?:\.[\w-]+)+\b"#)
+
+    static func nonProseRanges(in text: String) -> [NSRange] {
+        nonProse.matches(in: text, range: NSRange(text.startIndex..., in: text)).map(\.range)
+    }
+
+    // A later model answer must preserve the same names and paths as the instant checks.
+    private static func keepsNonProse(_ result: String, from source: String) -> Bool {
+        func parts(_ text: String) -> [String] {
+            let value = text as NSString
+            return nonProseRanges(in: text).map { value.substring(with: $0) }
+        }
+        return parts(source) == parts(result)
+    }
+
     /// The instant fixes of the fixed rules, or nil. The rules are English, so text that is clearly in
     /// another language gets none: Swedish "adress" is right.
     static func fallback(_ text: String) -> String? {
         guard !text.contains("://"), !text.contains("@"), !text.contains("`"), foreignLanguage(of: text) == nil else { return nil }
+        // Hide these spans from the rule and its context, keeping the same UTF-16 offsets.
+        // For example, the first "the" in "#the the same" is part of the hashtag.
+        let hidden = nonProseRanges(in: text)
+        let masked = hidden.isEmpty ? nil : NSMutableString(string: text)
+        for span in hidden {
+            masked?.replaceCharacters(in: span, with: String(repeating: "\u{fffc}", count: span.length))
+        }
         var result = text
         for (pattern, template) in rules {
-            let matches = pattern.matches(in: result, range: NSRange(result.startIndex..., in: result))
+            let searchable = (masked as String?) ?? result
+            let matches = pattern.matches(in: searchable, range: NSRange(searchable.startIndex..., in: searchable))
             for match in matches.reversed() {
                 guard let range = Range(match.range, in: result) else { continue }
                 let original = String(result[range])
@@ -1419,6 +1444,7 @@ enum ProofEngine {
                     replacement = replacement.prefix(1).uppercased() + replacement.dropFirst()
                 }
                 result.replaceSubrange(range, with: replacement)
+                masked?.replaceCharacters(in: match.range, with: replacement)
             }
         }
         return result == text ? nil : result

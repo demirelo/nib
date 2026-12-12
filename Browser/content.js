@@ -410,6 +410,7 @@
       .tweet{border:1px solid #ccdcd1;border-radius:6px;background:#fbfdfb;color:#215945;padding:3px 7px;font-size:12px;font-weight:650;cursor:pointer}
       .tweet:hover{background:#e8f3ec}.tweet-preview{white-space:pre-wrap;overflow-wrap:anywhere}
       .badge:hover,.chip:hover{background:#163e30}
+      .badge.more{height:30px;border-radius:8px;min-width:32px;box-shadow:0 2px 8px #142e2526}
       .badge.clean{min-width:20px;height:20px;padding:0 4px;font-size:10px;opacity:.55;box-shadow:none}.badge.clean:hover{opacity:1}
       .chip{display:flex;align-items:center;gap:6px;max-width:min(380px,calc(100vw - 12px));min-height:30px;padding:4px 9px;border:1px solid #e5f0e9;background:#215945;color:#fff;border-radius:8px;font-size:12px;font-weight:700;box-shadow:0 2px 8px #142e2540;cursor:pointer}
       .chip-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -434,7 +435,7 @@
       notice = "";
       renderPanel();
       position();
-      if (open) panel.querySelector("button")?.focus({ preventScroll: true });
+      if (open) focusPanel();
       else active?.focus({ preventScroll: true });
     });
     badge.setAttribute("aria-expanded", "false");
@@ -520,9 +521,11 @@
   function renderPanel() {
     if (!panel) return;
     // With no suggestion the badge stays as a small check mark, so the user sees that Nib read the text.
-    badge.textContent = issues.length ? String(issues.length) : "✓";
+    const more = primary && !open && issues.length > 1;
+    badge.textContent = more ? "+" + (issues.length - 1) : issues.length ? String(issues.length) : "✓";
+    badge.classList.toggle("more", Boolean(more));
     badge.classList.toggle("clean", !issues.length);
-    badge.title = issues.length ? "" : "Nib checked this text";
+    badge.title = issues.length ? "Review suggestions (Option-Shift-L)" : "Nib checked this text";
     badge.setAttribute("aria-label", issues.length ? "Nib, " + issues.length + (issues.length === 1 ? " suggestion" : " suggestions") :
       "Nib checked this text. No suggestions.");
     badge.setAttribute("aria-expanded", String(open));
@@ -556,6 +559,16 @@
     }
     const heading = makeElement("div", "head");
     heading.append(makeElement("strong", "", "Nib"), makeButton("Close", "minor", closePanel));
+    // A native text control can undo one edit across several sentences. Rich text may lose formatting.
+    if (isControl(active) && issues.length <= 30) {
+      const fixes = issues.filter(issue => !issue.guess && issue.kind !== "Style" && issue.replacements.length === 1);
+      if (fixes.length > 1) {
+        const batch = makeButton("Apply " + fixes.length + " fixes", "fix batch", () =>
+          applyEdits(fixes.map(issue => ({ issue, replacement: issue.replacements[0] }))));
+        batch.title = "Leave style suggestions and spelling guesses for individual review.";
+        heading.lastChild.before(batch);
+      }
+    }
     const count = issues.length ? issues.length + (issues.length === 1 ? " suggestion" : " suggestions") : "No suggestions";
     const model = settings.context === false ? "" : modelState === "on" ? " · Mac model connected" :
       modelState === "off" ? " · Mac model not connected: in Nib, choose More → Connect Browsers…" : "";
@@ -604,7 +617,8 @@
   }
 
   function focusPanel() {
-    if (open && !panel?.hidden) panel.querySelector("button")?.focus({ preventScroll: true });
+    // Enter on a newly opened list must never accept a batch of corrections.
+    if (open && !panel?.hidden) panel.querySelector(".head .minor")?.focus({ preventScroll: true });
   }
 
   function closePanel() {
@@ -641,7 +655,7 @@
     const rank = { Grammar: 0, Spelling: 1, Punctuation: 2, Style: 3 };
     return issues.filter(issue => issue.replacements.length && replacementRange(data, issue) &&
       (issue === contextual || (!sentence || (issue.start >= sentence.start && issue.end <= sentence.end))) &&
-      !issue.message.includes("isn’t in the spelling dictionary"))
+      !issue.guess)
       .sort((a, b) => a === contextual ? -1 : b === contextual ? 1 : rank[a.kind] - rank[b.kind])[0] || null;
   }
 
@@ -697,14 +711,7 @@
       const anchor = offset ?? 0;
       const gap = item => anchor >= item.start && anchor <= item.end ? 0 :
         Math.min(Math.abs(anchor - item.start), Math.abs(anchor - item.end));
-      const ordered = nibSentences(snapshot.text);
-      // The sentence before each one gives the model its context.
-      ordered.forEach((item, index) => {
-        const previous = ordered[index - 1];
-        item.before = previous && previous.end + 3 >= item.start ? previous.text : "";
-        item.key = item.text + "\u0001" + item.before;
-      });
-      const nearby = ordered.slice().sort((a, b) => gap(a) - gap(b)).slice(0, 12);
+      const nearby = snapshot.local.sentences.slice().sort((a, b) => gap(a) - gap(b)).slice(0, 12);
       for (const item of nearby) {
         const response = modelCache.get(item.key);
         if (!response) {
@@ -803,15 +810,17 @@
     return clip;
   }
 
+  const mirrorProperties = [
+    "font-family", "font-size", "font-style", "font-weight", "font-stretch", "font-kerning",
+    "font-variant", "font-feature-settings", "font-optical-sizing", "line-height", "text-align",
+    "text-indent", "text-transform", "letter-spacing", "word-spacing", "padding",
+    "direction", "tab-size", "word-break"
+  ];
+
   function prepareMirror(element, box, text) {
     const style = getComputedStyle(element);
     const single = element instanceof HTMLInputElement;
-    for (const property of [
-      "font-family", "font-size", "font-style", "font-weight", "font-stretch", "font-kerning",
-      "font-variant", "font-feature-settings", "font-optical-sizing", "line-height", "text-align",
-      "text-indent", "text-transform", "letter-spacing", "word-spacing", "padding",
-      "direction", "tab-size", "word-break"
-    ]) mirror.style.setProperty(property, style.getPropertyValue(property));
+    for (const property of mirrorProperties) mirror.style.setProperty(property, style.getPropertyValue(property));
     Object.assign(mirror.style, {
       left: box.left + element.clientLeft + "px", top: box.top + element.clientTop + "px",
       width: element.clientWidth + "px", height: element.clientHeight + "px",
@@ -881,7 +890,7 @@
     mirror.replaceChildren();
   }
 
-  function position() {
+  function position(previousLayout) {
     if (!host || !active || !snapshot || (!issues.length && !open && !quietBadge() && !canOfferTweet())) {
       hide();
       return;
@@ -894,26 +903,37 @@
       return;
     }
     tweetButton.hidden = open || !canOfferTweet();
-    if (!tweetButton.hidden) {
-      tweetButton.style.left = Math.max(3, Math.min(innerWidth - tweetButton.offsetWidth - 3, clip.right - tweetButton.offsetWidth)) + "px";
-      tweetButton.style.top = Math.max(3, clip.top - tweetButton.offsetHeight - 3) + "px";
-    }
-    badge.hidden = Boolean(primary && !open);
+    let aboveField = clip.top;
+    badge.hidden = Boolean(primary && !open && issues.length === 1);
     chip.hidden = !primary || open;
     panel.hidden = !open;
     if (!chip.hidden) {
+      const extra = badge.hidden ? 0 : badge.offsetWidth + 3;
+      chip.style.maxWidth = "min(380px, calc(100vw - " + (12 + extra) + "px))";
       const width = chip.offsetWidth;
       const height = chip.offsetHeight;
       const top = clip.bottom + height + 7 <= innerHeight ? clip.bottom + 4 :
         clip.top >= height + 7 ? clip.top - height - 4 : Math.max(4, clip.bottom - height - 3);
-      chip.style.left = Math.min(innerWidth - width - 4, Math.max(4, clip.right - width)) + "px";
+      const left = Math.min(innerWidth - width - extra - 4, Math.max(4, clip.right - width - extra));
+      chip.style.left = left + "px";
       chip.style.top = top + "px";
+      aboveField = Math.min(top, clip.top);
+      badge.style.left = left + width + 3 + "px";
+      badge.style.top = top + "px";
+    } else {
+      const outside = clip.right + 4;
+      badge.style.left = (outside + badge.offsetWidth + 3 <= innerWidth ? outside :
+        Math.max(3, clip.right - badge.offsetWidth - 3)) + "px";
+      badge.style.top = Math.min(innerHeight - badge.offsetHeight - 3,
+        Math.max(3, clip.bottom - badge.offsetHeight - 3)) + "px";
     }
-    const outside = clip.right + 4;
-    badge.style.left = (outside + badge.offsetWidth + 3 <= innerWidth ? outside :
-      Math.max(3, clip.right - badge.offsetWidth - 3)) + "px";
-    badge.style.top = Math.min(innerHeight - badge.offsetHeight - 3,
-      Math.max(3, clip.bottom - badge.offsetHeight - 3)) + "px";
+    if (!tweetButton.hidden) {
+      // At the bottom of the viewport both controls need the space above the draft.
+      const height = tweetButton.offsetHeight;
+      tweetButton.style.left = Math.max(3, Math.min(innerWidth - tweetButton.offsetWidth - 3, clip.right - tweetButton.offsetWidth)) + "px";
+      tweetButton.style.top = (aboveField < clip.top && aboveField < height + 6
+        ? clip.top + 3 : Math.max(3, aboveField - height - 3)) + "px";
+    }
     if (open) {
       const height = panel.offsetHeight;
       const below = clip.bottom + 6;
@@ -922,6 +942,15 @@
         Math.max(6, box.right - panel.offsetWidth)) + "px";
       panel.style.top = Math.max(6, below + height <= innerHeight ? below :
         above >= 6 ? above : innerHeight - height - 6) + "px";
+    }
+    // Moving through a text box need not rebuild the hidden mirror to measure identical marks.
+    // Scrolling, resizing and rich editors still measure their lines on every layout pass.
+    if (isControl(active)) {
+      const style = getComputedStyle(active);
+      snapshot.layout = [box.left, box.top, box.width, box.height, clip.left, clip.top, clip.right, clip.bottom,
+        active.scrollLeft, active.scrollTop, active.clientWidth, active.clientHeight, active.clientLeft, active.clientTop,
+        active.wrap, ...mirrorProperties.map(property => style.getPropertyValue(property))].join("\n");
+      if (previousLayout === snapshot.layout && layer.childElementCount) return;
     }
     drawLines(box, clip);
   }
@@ -982,6 +1011,8 @@
       return;
     }
     clearModelRequest();
+    const previous = snapshot;
+    const previousIssues = issues;
     snapshot = readEditor(active);
     if (tweetPreview && !sameTweet(tweetPreview)) { tweetPreview = null; open = false; }
     if (snapshot.text.length > maxLength || !snapshot.text.trim()) {
@@ -992,7 +1023,23 @@
       hide();
       return;
     }
-    issues = nibCheck(snapshot.text, settings.style !== false, ignored, personal);
+    // Arrow keys and model answers change which fix we show, not the local findings.
+    // Keep only the active snapshot. Always read the field again for fresh text and DOM ranges.
+    const local = previous?.local;
+    if (local && previous.text === snapshot.text && local.settings === settings &&
+        local.ignored === ignored.size && local.words === personal.size) {
+      snapshot.local = local;
+    } else {
+      const sentences = nibSentences(snapshot.text);
+      if (settings.context !== false) sentences.forEach((item, index) => {
+        const before = sentences[index - 1];
+        item.before = before && before.end + 3 >= item.start ? before.text : "";
+        item.key = item.text + "\u0001" + item.before;
+      });
+      snapshot.local = { settings, ignored: ignored.size, words: personal.size, sentences,
+        issues: nibCheck(snapshot.text, settings.style !== false, ignored, personal, sentences) };
+    }
+    issues = snapshot.local.issues;
     if (issues.length !== lastCount) report("checked " + snapshot.text.length + " characters: " + issues.length + " suggestions");
     lastCount = issues.length;
     updatePrimary();
@@ -1004,7 +1051,7 @@
     }
     mount();
     renderPanel();
-    position();
+    position(issues === previousIssues ? previous?.layout : undefined);
   }
 
   // A draft of a few words in a multi-line editor gets the small check mark when Nib finds nothing.
@@ -1057,7 +1104,7 @@
         const fresh = readEditor(active);
         if (fresh.text === snapshot.text) {
           // The text nodes may be new ones. The marks are measured on them.
-          snapshot = fresh;
+          snapshot.segments = fresh.segments;
           schedulePosition();
           return;
         }
@@ -1075,30 +1122,108 @@
     scheduleCheck();
   }
 
+  // The browser moves the caret to the end of an inserted fix. Save draft offsets, since a rich
+  // editor can replace the text nodes during the input event. At a formatting boundary keep the
+  // side of the boundary the writer was on.
+  function saveSelection(element, data) {
+    const scroll = { top: element.scrollTop, left: element.scrollLeft };
+    if (isControl(element)) return { ...scroll, start: element.selectionStart, end: element.selectionEnd,
+      direction: element.selectionDirection };
+    const selection = element.getRootNode().getSelection?.() || window.getSelection();
+    if (!selection?.rangeCount) return null;
+    const range = selection.getRangeAt(0);
+    function offset(node, index) {
+      const part = data.segments.find(part => part.node === node);
+      if (part) return part.start + index;
+      if (node === element && index === 0) return data.segments[0]?.start;
+      if (node === element && index === element.childNodes.length) return data.segments.at(-1)?.end;
+    }
+    const start = offset(range.startContainer, range.startOffset);
+    const end = offset(range.endContainer, range.endOffset);
+    if (start == null || end == null) return null;
+    const backward = selection.anchorNode === range.endContainer && selection.anchorOffset === range.endOffset;
+    return { ...scroll, start, end, backward, startOnRight: range.startOffset === 0, endOnRight: range.endOffset === 0 };
+  }
+
+  function restoreSelection(element, data, saved, edits) {
+    if (!saved) return;
+    function move(index, first) {
+      let shift = 0;
+      for (const { issue, replacement } of edits) {
+        if (index <= issue.start) break;
+        if (index < issue.end) return shift + issue.start + (first && saved.start !== saved.end ? 0 : replacement.length);
+        shift += replacement.length - (issue.end - issue.start);
+      }
+      return index + shift;
+    }
+    const start = move(saved.start, true), end = move(saved.end, false);
+    if (isControl(element)) {
+      element.setSelectionRange(start, end, saved.direction);
+    } else {
+      function point(index, onRight) {
+        const part = (onRight && data.segments.find(part => part.start === index)) ||
+          data.segments.find(part => part.start <= index && index <= part.end);
+        return part && [part.node, index - part.start];
+      }
+      const first = point(start, saved.startOnRight), last = point(end, saved.endOnRight);
+      if (!first || !last) return;
+      const selection = element.getRootNode().getSelection?.() || window.getSelection();
+      if (saved.backward) selection?.setBaseAndExtent(...last, ...first);
+      else selection?.setBaseAndExtent(...first, ...last);
+    }
+    element.scrollTop = saved.top;
+    element.scrollLeft = saved.left;
+  }
+
   function apply(issue, replacement) {
+    applyEdits([{ issue, replacement }]);
+  }
+
+  function applyEdits(edits) {
     const element = active;
-    if (!snapshot || !issues.includes(issue) || !element?.isConnected || editable(element) !== element || !canCheck()) return;
+    if (!snapshot || composing || !element?.isConnected || editable(element) !== element || !canCheck() ||
+        !edits.length || edits.some(({ issue }) => !issues.includes(issue))) return;
+    const batch = edits.length > 1;
+    if (batch && !isControl(element)) return;
+    const original = snapshot.text;
+    // A page can redirect focus, replace the editor or load another draft when we leave the list.
+    const stillHere = () => active === element && element.isConnected && focusedNode() === element &&
+      canCheck() && editable(element) === element;
+    if (focusedNode() !== element && focusedNode() !== host) return;
+    element.focus({ preventScroll: true });
+    if (!stillHere()) return;
     const current = readEditor(element);
-    if (current.text !== snapshot.text) {
+    if (current.text !== original) {
       update("The draft changed. Review the updated suggestions.");
       focusPanel();
       return;
     }
     const wasOpen = open;
-    if (isControl(element) && element.maxLength >= 0 &&
-        current.text.length - issue.fragment.length + replacement.length > element.maxLength) {
+    // Join only the span between the first and last correction so Undo can restore them together.
+    const first = edits[0].issue;
+    const start = first.start;
+    let end = start, replacement = "";
+    for (const edit of edits) {
+      const { issue } = edit;
+      if (issue.start < end || current.text.slice(issue.start, issue.end) !== issue.fragment ||
+          !replacementRange(current, issue)) return;
+      replacement += current.text.slice(end, issue.start) + edit.replacement;
+      end = issue.end;
+    }
+    const expected = current.text.slice(0, start) + replacement + current.text.slice(end);
+    if (isControl(element) && element.maxLength >= 0 && expected.length > element.maxLength) {
       notice = "This fix would exceed the field’s character limit.";
+      open = true;
       renderPanel();
+      position();
       focusPanel();
       return;
     }
-    const segment = current.segments && singleSegment(current, issue);
-    if (current.segments && !segment) return;
-    element.focus({ preventScroll: true });
+    const saved = saveSelection(element, current);
     if (isControl(element)) {
-      element.setSelectionRange(issue.start, issue.end);
+      element.setSelectionRange(start, end);
     } else {
-      const range = rangeFor(current, issue);
+      const range = rangeFor(current, first);
       const selection = element.getRootNode().getSelection?.() || window.getSelection();
       if (!range || !selection) return;
       selection.removeAllRanges();
@@ -1110,15 +1235,19 @@
     } catch {
       // Some editors do not support native replacement commands.
     }
-    if (!succeeded && isControl(element) && element.value === current.text) {
-      element.setRangeText(replacement, issue.start, issue.end, "end");
+    if (!stillHere()) return;
+    if (!succeeded && !batch && isControl(element) && element.value === current.text) {
+      element.setRangeText(replacement, start, end, "end");
       element.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true, inputType: "insertReplacementText", data: replacement }));
+      if (!stillHere()) return;
     }
-    const expected = current.text.slice(0, issue.start) + replacement + current.text.slice(issue.end);
-    const applied = readEditor(element).text === expected;
+    const result = readEditor(element);
+    const applied = result.text === expected;
+    if (applied || result.text === current.text) restoreSelection(element, result, saved, applied ? edits : []);
     editorObserver?.takeRecords();
     open = wasOpen;
-    update(applied ? "Correction applied" : "This editor did not accept the fix. Edit the text directly.");
+    const done = batch ? edits.length + " corrections applied" : "Correction applied";
+    update(applied ? done : "This editor did not accept the fix. Edit the text directly.");
   }
 
   // Every handler below asks the same helper, so a field in a closed shadow root behaves like any other.
@@ -1585,7 +1714,7 @@
     let since = performance.now();
     for (const line of lines) {
       const data = { text: line.text, segments: null };
-      let local = nibCheck(line.text, style, ignored, personal);
+      let local = nibCheck(line.text, style, ignored, personal, line.sentences);
       for (const sentence of line.sentences) {
         // The sentence before gives the model its context, by the same rule as in a text field.
         sentence.before = previous && previous.end + 3 >= line.start + sentence.start ? previous.text : "";

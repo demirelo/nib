@@ -13,28 +13,35 @@ enum ModelChoice {
         case noServer
         /// The server answers, but it does not have this model. Holds the models it has.
         case notOffered([String])
-        /// The caller cancelled the task while the server was asked. Nothing was saved.
+        /// The caller cancelled the request or the user chose another model.
         case cancelled
     }
 
-    /// False when Apple Intelligence is off or this Mac does not have it.
+    // Both windows can start a save. Only the most recent choice may change the settings.
+    private(set) static var revision = 0
     static var appleAvailable: Bool { SystemLanguageModel.default.isAvailable }
 
     /// `onChange` runs after the save, so the app drops answers made with the old model.
     static func useApple(then onChange: (() -> Void)?) {
+        revision += 1
         UserDefaults.standard.removeObject(forKey: "modelServer")
         UserDefaults.standard.removeObject(forKey: "modelName")
         onChange?()
     }
 
     /// Saves a model of a server on this Mac, but only after the server answered and offers that model.
-    static func useServer(_ server: String, model: String, then onChange: (() -> Void)?) async -> Outcome {
+    static func useServer(_ server: String, model: String, searchRevision: Int? = nil,
+                          then onChange: (() -> Void)?) async -> Outcome {
+        guard !Task.isCancelled else { return .cancelled }
+        // The guide can spend several seconds looking for a model before it starts the save.
+        if let searchRevision, searchRevision != revision { return .cancelled }
+        revision += 1
+        let request = revision
         let chosen = ProofConfig(server: server.trimmingCharacters(in: .whitespaces),
                                  model: model.trimmingCharacters(in: .whitespaces))
-        let offered = await LocalServer.models(at: chosen.server)
-        // A newer choice of the user replaced this one while the server was asked. It must not come back.
-        guard !Task.isCancelled else { return .cancelled }
         guard chosen.localServer != nil else { return .badAddress }
+        let offered = await LocalServer.models(at: chosen.server)
+        guard !Task.isCancelled, revision == request else { return .cancelled }
         guard let offered else { return .noServer }
         guard offered.contains(chosen.model) else { return .notOffered(offered) }
         UserDefaults.standard.set(chosen.server, forKey: "modelServer")
@@ -56,6 +63,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     private var serverField: NSTextField!
     private var modelField: NSTextField!
     private var modelStatus: NSTextField!
+    private var modelTask: Task<Void, Never>?
     private var instructions: NSTextView!
     private var dictionary: NSTextView!
     private var snippets: NSTextView!
@@ -89,8 +97,10 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
 
     /// One picture per tab, for `Nib --render`.
     func render() -> [(name: String, png: Data)] {
-        if window == nil { build() }
-        load()
+        // Use the defaults for pictures. Do not query servers or include the user's writing settings.
+        if window == nil { build(preview: true) }
+        for (button, _, fallback) in toggles { button.state = fallback ? .on : .off }
+        showModel(ProofConfig())
         guard let content = window?.contentView, let tabs = content.subviews.first as? NSTabView else { return [] }
         return tabs.tabViewItems.compactMap { item in
             tabs.selectTabViewItem(item)
@@ -145,7 +155,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         return stack
     }
 
-    private func build() {
+    private func build(preview: Bool = false) {
         loginBox = NSButton(checkboxWithTitle: "Open Nib at login", target: self, action: #selector(toggleLogin))
         let general = page([
             heading("Checks"),
@@ -178,7 +188,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         let model = page([
             heading("Sentence model"),
             useApple,
-            hint("Needs no setup. Small and fast."),
+            hint("Uses Apple Intelligence when available."),
             useServer,
             hint("Finds more errors and writes better rewrites. Uses more memory and battery. Nib accepts a server on this Mac only, so your text stays on your device."),
             serverField, modelField, test, modelStatus
@@ -213,7 +223,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
         panel.title = "Nib Settings"
         panel.isReleasedWhenClosed = false
-        panel.delegate = self
+        if !preview { panel.delegate = self }
         tabs.translatesAutoresizingMaskIntoConstraints = false
         let content = NSView()
         content.addSubview(tabs)
@@ -226,6 +236,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         panel.contentView = content
         panel.center()
         window = panel
+        guard !preview else { return }
         // Quit with the window open does not close the window first, so the text is saved here.
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.saveText() }
@@ -240,23 +251,32 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
         }
         loginBox.state = SMAppService.mainApp.status == .enabled ? .on : .off
         let saved = ProofConfig.saved()
+        // Reopening Settings while a save is in flight must not start a search that replaces it.
+        if modelTask == nil {
+            showModel(saved)
+            if saved.model.isEmpty { suggestModel() }
+        }
+        instructions.string = saved.instructions
+        dictionary.string = saved.dictionary.joined(separator: "\n")
+        knownWords = Set(saved.dictionary.map { $0.lowercased() })
+        snippets.string = ProofEngine.formatSnippets(defaults.dictionary(forKey: "snippets") as? [String: String] ?? [:])
+    }
+
+    private func showModel(_ saved: ProofConfig) {
         useServer.state = saved.localServer != nil ? .on : .off
         useApple.state = saved.localServer != nil ? .off : .on
         serverField.stringValue = saved.server.isEmpty ? "http://127.0.0.1:11434" : saved.server
         modelField.stringValue = saved.model
         modelStatus.stringValue = ""
-        instructions.string = saved.instructions
-        dictionary.string = saved.dictionary.joined(separator: "\n")
-        knownWords = Set(saved.dictionary.map { $0.lowercased() })
-        snippets.string = ProofEngine.formatSnippets(defaults.dictionary(forKey: "snippets") as? [String: String] ?? [:])
-        if saved.model.isEmpty { suggestModel() }
     }
 
     private func suggestModel() {
         let server = serverField.stringValue
-        Task { [weak self] in
+        modelTask = Task { [weak self] in
             let found = await LocalServer.models(at: server)
-            guard let self, self.modelField.stringValue.isEmpty else { return }
+            guard let self, !Task.isCancelled else { return }
+            self.modelTask = nil
+            guard self.serverField.stringValue == server, self.modelField.stringValue.isEmpty else { return }
             if let first = found?.first { self.modelField.stringValue = first }
             self.modelStatus.stringValue = found.map { $0.isEmpty ? "The server answers, but it has no models." : "Models found: " + $0.prefix(8).joined(separator: ", ") }
                 ?? "No model server answers at " + server + "."
@@ -282,19 +302,23 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
     }
 
     @objc private func modelChanged() {
+        modelTask?.cancel()
         if useApple.state == .on {
+            modelTask = nil
             ModelChoice.useApple(then: onChange)
-            modelStatus.stringValue = "Nib uses Apple's on-device model."
+            modelStatus.stringValue = ModelChoice.appleAvailable ? "Nib uses Apple's on-device model."
+                : "Apple's model is unavailable. Nib checks spelling and basic grammar."
             return
         }
         let server = serverField.stringValue, model = modelField.stringValue.trimmingCharacters(in: .whitespaces)
         modelStatus.stringValue = "Testing…"
-        Task { [weak self] in
+        modelTask = Task { [weak self] in
             let outcome = await ModelChoice.useServer(server, model: model, then: { self?.onChange?() })
-            guard let self else { return }
+            guard let self, !Task.isCancelled else { return }
+            self.modelTask = nil
             switch outcome {
             case .saved:
-                self.modelStatus.stringValue = "Saved. Nib now uses " + model + ". If the server stops, Apple's model takes over."
+                self.modelStatus.stringValue = "Saved. Nib uses " + model + ". If the server stops, Nib uses Apple's model when available."
             case .badAddress:
                 self.modelStatus.stringValue = "Not saved. Enter an address on this Mac, such as http://127.0.0.1:11434, and a model name."
             case .noServer:
@@ -302,7 +326,7 @@ final class SettingsWindow: NSObject, NSWindowDelegate, NSTextViewDelegate {
             case .notOffered(let offered):
                 self.modelStatus.stringValue = "Not saved. The server offers: " + offered.prefix(8).joined(separator: ", ")
             case .cancelled:
-                break   // This task is never cancelled.
+                self.showModel(ProofConfig.saved())
             }
         }
     }

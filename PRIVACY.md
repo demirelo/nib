@@ -10,6 +10,8 @@ This policy covers the Nib app for macOS and the Nib browser extension. Nib chec
 
 ## What Nib reads
 
+The setup guide uses a built-in example. You can try the correction before you allow Nib to read other apps. The guide checks for model servers on this Mac only when you select the local server option or open **Model** with that option selected.
+
 **The Mac app** uses the macOS Accessibility permission. It reads the text field that has the focus in the app in front. It does not read these:
 
 - Password fields, and every field while macOS secure input is active.
@@ -32,6 +34,8 @@ The extension checks spelling and fixed rules inside the page. If **Use Mac sent
 On a Google Docs document, the extension reads the document only when you click **Check document**. It then asks Google Docs for the plain text of that document, with your own sign-in. This request goes to Google, which already holds the document. The text is checked as described above, is kept in memory while the panel is open, and is not saved.
 
 Nib keeps drafts and suggestions in memory only for the time it needs them. The Mac app uses the sentence’s position in the focused field to distinguish repeated text. It does not save that position. Apply All checks that the same field still has focus before each correction.
+
+The browser extension reuses local results while you move the caret through unchanged text. It can share a pending model check for identical text and context on the same site. It keeps private and regular windows separate. Grouping fixes and restoring the selection happen inside the editor. These actions add no stored data.
 
 When an app needs paste to apply a fix, Nib uses the clipboard for a moment. Then it puts the old contents back.
 

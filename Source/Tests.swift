@@ -25,6 +25,9 @@ struct Tests {
                "tests start with no model server, dictionary or instructions")
         expect(ProofConfig.appDomain == "com.nib.desktop", "settings come from the Mac app's domain")
         liveIssues()
+        correctionCarets()
+        setupGuide()
+        await modelChoiceOrder()
         logic()
         guards()
         tweetRewrites()
@@ -86,6 +89,77 @@ struct Tests {
         let typed = Field(pid: getpid(), element: element, text: after + "!", caret: after.utf16.count + 1)
         expect(!expected.allowsBatchEdit(change, focused: typed), "batch stops when the user edits outside the next sentence")
 
+    }
+
+    static func correctionCarets() {
+        let element = AXUIElementCreateApplication(getpid())
+        func correction(_ text: String, _ fix: String, at offset: Int) -> Issue {
+            let range = NSRange(location: offset, length: text.utf16.count)
+            return Issue(draft: Draft(pid: getpid(), element: element, range: range, text: text, atCaret: true), fix: fix)
+        }
+        // The bar shows the caret. AX counts UTF-16 units, including the emoji before the sentence.
+        func check(_ old: String, _ new: String, _ name: String) {
+            let start = "🐶 ".utf16.count
+            let issue = correction(old.replacingOccurrences(of: "|", with: ""), new.replacingOccurrences(of: "|", with: ""), at: start)
+            let caret = start + old.prefix { $0 != "|" }.utf16.count
+            expect(issue.mappedCaret(caret) == start + new.prefix { $0 != "|" }.utf16.count, name)
+        }
+        check("I saw teh dog.|", "I saw the dog.|", "the caret stays at the end after an earlier fix")
+        check("I s|aw teh dog.", "I s|aw the dog.", "a fix later in the sentence leaves the caret alone")
+        check("I mised the tr|ain.", "I missed the tr|ain.", "the caret follows an earlier insertion")
+        check("I mised the 🧑🏽‍💻| on teh bus.", "I missed the 🧑🏽‍💻| on the bus.", "the caret follows text between two fixes")
+        check("I saw the the ca|t.", "I saw the ca|t.", "the caret follows a deletion")
+        check("Look| it works.", "Look,| it works.", "punctuation at the caret goes before it")
+        check("This is |bad.", "This is |good.", "a replacement at the caret stays on its right")
+        check("I see a 🧑🏽‍💻|.", "I see a 👩‍🎨|.", "the caret stays outside an emoji")
+
+        // Swift treats both spellings of é as equal. Accessibility reports different offsets.
+        let accent = correction("Cafe\u{0301} 🐶 teh dog.", "Café 🐶 the dog.", at: 0)
+        let original = Field(pid: getpid(), element: element, text: accent.draft.text, caret: 0)
+        let normalized = Field(pid: getpid(), element: element, text: "Café 🐶 teh dog.", caret: 0)
+        expect(!original.sameText(normalized), "a change in UTF-16 offsets invalidates a pending fix")
+        expect(accent.attempts.allSatisfy { edit in
+            let result = (original.text as NSString).replacingCharacters(in: edit.range, with: edit.new)
+            return result.utf16.elementsEqual(accent.fix.utf16)
+        }, "both replacement paths use the same UTF-16 offsets for the caret")
+
+        let first = correction("I mised it.", "I missed it.", at: 0)
+        let second = correction("He mised it.", "He missed it.", at: first.draft.range.length + 1)
+        let start = "I mised it. He mised i".utf16.count
+        let partial = second.mappedCaret(start)
+        expect(partial == "I mised it. He missed i".utf16.count, "a partial batch counts only the applied fix")
+        expect(first.mappedCaret(partial) == "I missed it. He missed i".utf16.count, "Apply All carries the caret across sentences")
+        expect(second.mappedCaret(3) == 3, "a later sentence does not move the caret")
+    }
+
+    /// Exercise the real guide without asking for permissions or touching browser or model settings.
+    static func setupGuide() {
+        _ = NSApplication.shared
+        let guide = WelcomeWindow()
+        guide.askAccessibility = { expect(false, "preview must not request access") }
+        guide.connectBrowsers = { expect(false, "preview must not register a helper"); return nil }
+        guide.onChange = { expect(false, "preview must not change models") }
+        let pages = Dictionary(uniqueKeysWithValues: guide.render().map { ($0.name, $0.png) })
+        for name in ["welcome", "welcome-tried", "welcome-waiting", "welcome-allowed", "welcome-browser",
+                     "welcome-apple", "welcome-done", "welcome-no-server"] {
+            let size = pages[name].flatMap { NSBitmapImageRep(data: $0)?.size }
+            expect(size.map { $0.width > 0 && $0.height > 0 && $0.height < 600 } == true,
+                   "the setup guide fits a small display: \(name)")
+        }
+        expect(ProofEngine.fallback(WelcomeWindow.example) == "I received the report.", "first fix needs no model")
+        expect(pages["welcome"] != pages["welcome-tried"], "accepting the first fix changes the example")
+        expect(!WelcomeWindow.addedText(browser: "Chrome").contains("Connected"),
+               "opening the Extensions page does not confirm installation")
+        expect(WelcomeWindow.addedText(browser: nil).contains("Open a supported browser"), "missing browser recovery")
+    }
+
+    static func modelChoiceOrder() async {
+        // Invalid addresses exercise the order of choices without opening a server or writing preferences.
+        let search = ModelChoice.revision
+        let newer = await ModelChoice.useServer("", model: "new", then: nil)
+        expect(newer == .badAddress, "a new model choice checks its address")
+        let late = await ModelChoice.useServer("", model: "old", searchRevision: search, then: nil)
+        expect(late == .cancelled, "a late search cannot replace a newer choice in Settings")
     }
 
     /// The copy of the browser extension that the user loads. Files only, in a temporary folder.
@@ -288,6 +362,11 @@ struct Tests {
         expect(ProofEngine.fallback("I could of course go.") == nil, "rule: of course is fine")
         expect(ProofEngine.fallback("It is a error.") == "It is an error.", "rule: a error")
         expect(ProofEngine.fallback("Mail me at recieve@x.com") == nil, "rule skips emails")
+        expect(ProofEngine.fallback("I recieved teh file from /tmp/teh and saved it as teh.txt.")
+               == "I received the file from /tmp/teh and saved it as teh.txt.", "rules fix prose beside paths and files")
+        expect(ProofEngine.fallback("I should of saved #teh at /tmp/teh in a update.")
+               == "I should have saved #teh at /tmp/teh in an update.", "rules keep offsets after a change of length")
+        expect(ProofEngine.fallback("They have saw the dog.") == "They have seen the dog.", "rule still fixes a past participle")
         expect(ProofEngine.fallback("This is fine.") == nil, "rule: clean text")
 
         // Spelling
@@ -300,6 +379,9 @@ struct Tests {
             ({ SpellEngine.fix("Ask Jörg about Kubernetes and zkSNARKs.") == nil }, "spell: names and jargon"),
             ({ SpellEngine.fix("Run npm_install from src/utlis and see config.yaml.") == nil }, "spell: paths and files"),
             ({ SpellEngine.fix("Ping @johnn about #relase on https://exmaple.com/pth.") == nil }, "spell: handles and links"),
+            ({ SpellEngine.fix("Please run thi sis.txt today.") == nil }, "spell: a space cannot move into a file name"),
+            ({ Proofreader.local("Please send teh file to #teh today.") == "Please send the file to #teh today." },
+             "local: rules and spelling keep the hashtag"),
             ({ SpellEngine.fix("I am writi", caret: 10) == nil }, "spell: word under the caret"),
             ({ SpellEngine.fix("It settles onchain after the rollup posts calldata.") == nil }, "spell: crypto words"),
             ({ SpellEngine.fix("read this and let us optimize the flow.") == nil }, "spell: American spelling is fine"),
@@ -390,6 +472,11 @@ struct Tests {
             "Tom and she have a plan.", "The one I talked to is here.", "Back then it was a small company.",
             "Is it you or they who are late?", "I should of course call her.", "Give it a try if you have time.",
             "We met and then we talked for an hour.", "Their house is big.",
+            "Please post #teh today.", "Please open /tmp/teh and C:\\teh now.",
+            "Please open teh.txt and read archive.tar.teh today.", "They have saw blades.",
+            "They have saw teeth.", "They have saw-marks.", "Please keep #the the same.",
+            "I recieved a message from @adress.", "I recieved https://example.com/teh.",
+            "I recieved `teh` in the reply.",
         ]
         for sentence in clean {
             expect(ProofEngine.fallback(sentence) == nil, "rule stays silent: \(sentence) => \(ProofEngine.fallback(sentence) ?? "")")
@@ -453,12 +540,17 @@ struct Tests {
             ("Send it to 0x52908400098527886E0F7030069857D2E4169EE7 now.", "Send it to 0x52908400098527886E0F7030069857D2E4169EE1 now."),
             ("Go to example.com/pay now.", "Go to examp1e.com/pay now."),
             ("Go to example.com now.", "Go to exemple.com now."),
+            ("Please post #teh today.", "Please post #the today."),
+            ("Please open /tmp/teh now.", "Please open /tmp/the now."),
+            ("Please open teh.txt now.", "Please open the.txt now."),
+            ("Please send @recieve the report.", "Please send @receive the report."),
         ]
         for (source, answer) in changed {
             expect(!ProofEngine.acceptable(answer, for: source), "guard rejects: \(source) => \(answer)")
         }
         // Good corrections still pass.
         let fixed: [(String, String)] = [
+            ("I recieved #teh today.", "I received #teh today."),
             ("I went two the store.", "I went to the store."),
             ("Their going to be late.", "They're going to be late."),
             ("She don't like it.", "She doesn't like it."),

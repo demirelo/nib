@@ -85,6 +85,8 @@ In Mac apps, the suggestion button follows the sentence nearest the caret, even 
 
 Click the nib icon in the menu bar to see the active app and the status of its checks. For example, choose **Pause in Notes** to stop live suggestions in Notes. Choose **Resume in Notes** to bring them back. You can still proofread selected text while live checks are paused.
 
+<img src="docs/menu.png" width="312" alt="Nib menu with two suggestions in Notes, Pause in Notes, writing tools, Settings and Check for Updates.">
+
 If Nib cannot detect a text field, click in the field or choose **Open Editor**. For technical details, choose **More → Diagnose Front App…**. In supported browsers, **Set Up Browser Extension…** opens the browser guide.
 
 Terminals, code editors, password managers and remote desktop tools are never checked. Password fields are never checked.

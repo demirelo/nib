@@ -89,6 +89,14 @@ extension NSMenuItem {
     @discardableResult
     func symbol(_ name: String) -> NSMenuItem {
         image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
+        if #available(macOS 27, *) {
+            #if compiler(>=6.4)
+            preferredImageVisibility = .visible
+            #else
+            // The macOS 26 SDK lacks the declaration. On 27, the public .visible value is 1.
+            setValue(1, forKey: "preferredImageVisibility")
+            #endif
+        }
         return self
     }
 }

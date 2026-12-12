@@ -156,6 +156,13 @@ struct Tests {
     }
 
     static func menuStatus() {
+        let command = NSMenuItem().symbol("pause.circle")
+        expect(command.image != nil, "menu commands have native symbols")
+        #if compiler(>=6.4)
+        if #available(macOS 27, *) {
+            expect(command.preferredImageVisibility == .visible, "the menu shows command symbols on macOS 27")
+        }
+        #endif
         let header = MenuHeader()
         let states: [MenuStatus] = [.idle, .ready, .checking, .suggestions(1), .suggestions(3), .selection,
                                     .limited, .privateField, .paused, .disabled, .battery, .excluded,

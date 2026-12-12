@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - Try a correction in **Get started** before granting Accessibility access. The guide updates when you turn on Nib. Browser and model settings have their own tabs.
 - Keep typing at the same place after a correction. Browser fixes also preserve text selections and scroll position in supported fields.

@@ -5,8 +5,8 @@
 # Signing: NIB_SIGN if it is set, else a "Developer ID Application" identity of this Mac, else ad hoc.
 # An "Apple Development" identity is never picked here: the name of that certificate holds the
 # developer's email address, and everybody who downloads the image can read it.
-# A Developer ID signature alone does not remove the warning on other Macs. For that the image
-# must also be notarized by Apple (xcrun notarytool), which this script does not do.
+# Set NIB_NOTARY_PROFILE to an existing notarytool Keychain profile to request notarization.
+# Only that explicit setting submits a Developer ID signed image to Apple.
 set -euo pipefail
 
 source_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -31,7 +31,14 @@ else
     echo "Signing: ad hoc, because this Mac has no \"Developer ID Application\" identity and NIB_SIGN is not set." >&2
   fi
 fi
-if [[ "$NIB_SIGN" == "-" ]]; then
+layout=standard
+if [[ -n "${NIB_NOTARY_PROFILE:-}" ]]; then
+  if [[ "$NIB_SIGN" != "Developer ID Application:"* ]]; then
+    echo "Notarization requires a Developer ID Application signing identity." >&2
+    exit 1
+  fi
+  layout=notarized
+elif [[ "$NIB_SIGN" == "-" ]]; then
   echo "An ad hoc build asks its user for the Accessibility permission again after each update." >&2
 fi
 
@@ -45,26 +52,14 @@ stage="$build_dir/dmg"
 # copy of the installer. So the draft lives in a neutral temporary folder.
 work="$(/usr/bin/mktemp -d /private/tmp/nib-image.XXXXXX)"
 draft="$work/draft.dmg"
+candidate="$work/Nib-$version.dmg"
 
 # ditto merges into a folder that exists, so files of an older build would stay in the image.
 trash "$stage"
 mkdir -p "$stage/.background"
 /usr/bin/ditto "$app" "$stage/Nib.app"
 ln -sfn /Applications "$stage/Applications"
-# A link file that opens System Settings at Privacy & Security, where the user allows the first launch.
-# The steps in the window point to it. Text in the background picture cannot be clicked, a file can.
-/bin/cat > "$stage/Privacy & Security.inetloc" <<'LINK'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>URL</key>
-	<string>x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security</string>
-</dict>
-</plist>
-LINK
-"$app/Contents/MacOS/Nib" --icons "$build_dir/icons"
-cp "$build_dir/icons/dmg-background.png" "$stage/.background/background.png"
+xcrun swift "$source_dir/Installer.swift" "$stage" "$layout"
 
 /usr/bin/hdiutil create -quiet -ov -volname Nib -srcfolder "$stage" -fs HFS+ -format UDRW "$draft"
 # The draft is mounted in the work folder, not in /Volumes. The user may have a Nib installer open,
@@ -73,12 +68,13 @@ volume="$work/mount"
 mkdir "$volume"
 /usr/bin/hdiutil attach "$draft" -quiet -noautoopen -mountpoint "$volume"
 
-# The window is 600 x 520 points plus the title bar, the size of the background picture in Source/Icon.swift.
-# Finder stores the window layout inside the image. The window holds the steps for the first launch,
-# so an image without the layout is not finished: the script stops.
-if ! /usr/bin/osascript - "$volume" >/dev/null <<'SCRIPT'
+# Finder adds a 28 point title bar to the 600 × 444 or 600 × 284 point background.
+if ! /usr/bin/osascript - "$volume" "$layout" >/dev/null <<'SCRIPT'
 on run arguments
   set imagePath to (POSIX file (item 1 of arguments)) as alias
+  set showHelp to (item 2 of arguments is "standard")
+  set bottomEdge to 432
+  if showHelp then set bottomEdge to 592
   with timeout of 30 seconds
     tell application "Finder"
       -- Not "target": that word is a property of a Finder window.
@@ -88,16 +84,18 @@ on run arguments
       set current view of shown to icon view
       set toolbar visible of shown to false
       set statusbar visible of shown to false
-      set bounds of shown to {200, 120, 800, 668}
+      set bounds of shown to {200, 120, 800, bottomEdge}
       set options to icon view options of shown
       set arrangement of options to not arranged
       set icon size of options to 96
       set text size of options to 13
       set background picture of options to file ".background:background.png" of place
-      set position of item "Nib.app" of place to {170, 190}
-      set position of item "Applications" of place to {430, 190}
-      set position of item "Privacy & Security.inetloc" of place to {490, 405}
-      set extension hidden of item "Privacy & Security.inetloc" of place to true
+      set position of item "Nib.app" of place to {164, 169}
+      set position of item "Applications" of place to {436, 169}
+      if showHelp then
+        set position of item "Privacy & Security.inetloc" of place to {486, 343}
+        set extension hidden of item "Privacy & Security.inetloc" of place to true
+      end if
       update place without registering applications
       delay 1
       close shown
@@ -115,21 +113,47 @@ fi
 /bin/sync
 # This is the volume that this script attached a moment ago, not one of the user.
 /usr/bin/hdiutil detach "$volume" -quiet
-# The old image and the draft go to the Trash. If the Trash refuses, -ov below still replaces the image.
-trash "$image" || echo "Note: could not move the old image to the Trash. It is replaced." >&2
-/usr/bin/hdiutil convert "$draft" -quiet -ov -format UDZO -imagekey zlib-level=9 -o "$image"
+# Keep the last good installer until all checks on the new image pass.
+/usr/bin/hdiutil convert "$draft" -quiet -format UDZO -imagekey zlib-level=9 -o "$candidate"
 trash "$draft" || echo "Note: could not move the draft image to the Trash. It stays at $draft." >&2
-/usr/bin/hdiutil verify -quiet "$image"
+/usr/bin/hdiutil verify -quiet "$candidate"
 
 # Last check: the finished image must not hold the home folder or the user name of this Mac.
 check="$work/check"
-/usr/bin/hdiutil attach "$image" -quiet -noautoopen -readonly -nobrowse -mountpoint "$check"
+/usr/bin/hdiutil attach "$candidate" -quiet -noautoopen -readonly -nobrowse -mountpoint "$check"
+trap '/usr/bin/hdiutil detach "$check" -quiet' EXIT
+test -s "$check/.DS_Store"
+cmp "$stage/.background/background.png" "$check/.background/background.png"
+if [[ "$layout" == standard ]]; then
+  link="Privacy & Security.inetloc"
+  cmp "$stage/$link" "$check/$link"
+  test "$(GetFileInfo -aC "$check/$link")" = 1
+  cmp "$stage/$link/..namedfork/rsrc" "$check/$link/..namedfork/rsrc"
+else
+  test ! -e "$check/Privacy & Security.inetloc"
+fi
 leaks="$(/usr/bin/grep -r -l -a -F -e "$HOME" -e "Users/$USER" -e "Users:$USER" "$check" 2>/dev/null || true)"
 /usr/bin/hdiutil detach "$check" -quiet
+trap - EXIT
 if [[ -n "$leaks" ]]; then
   echo "The image holds the home folder or user name of this Mac. It is not safe to publish:" >&2
   echo "$leaks" >&2
-  trash "$image" || true
+  trash "$candidate" || true
   exit 1
 fi
+if [[ "$layout" == notarized ]]; then
+  /usr/bin/codesign --timestamp --sign "$NIB_SIGN" "$candidate"
+  /usr/bin/codesign --verify --strict "$candidate"
+  xcrun notarytool submit "$candidate" --keychain-profile "$NIB_NOTARY_PROFILE" \
+    --wait --no-progress --output-format plist >"$work/result.plist"
+  if [[ "$(/usr/libexec/PlistBuddy -c 'Print :status' "$work/result.plist")" != Accepted ]]; then
+    echo "Apple did not accept this build. See $work/result.plist." >&2
+    exit 1
+  fi
+  xcrun stapler staple "$candidate"
+  xcrun stapler validate "$candidate"
+  /usr/sbin/spctl --assess --type open --context context:primary-signature "$candidate"
+fi
+trash "$image"
+mv -- "$candidate" "$image"
 echo "$image"

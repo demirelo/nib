@@ -33,6 +33,10 @@ jobs:
           test "$(node -p 'require(process.argv[1]).version' "$app/Resources/Browser/manifest.json")" = "$version"
           test -x "$app/MacOS/NibBridge"
           test "$(readlink "$mount/Applications")" = /Applications
+          shortcut="$mount/Privacy & Security.inetloc"
+          test "$(GetFileInfo -aC "$shortcut")" = 1
+          test -s "$shortcut/..namedfork/rsrc"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :URL' "$shortcut")" = "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Security"
           codesign --verify --deep --strict "$mount/Nib.app"
           shasum -a 256 "$image"
       - uses: actions/upload-artifact@v4

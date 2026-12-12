@@ -37,7 +37,7 @@ CI runs the logic tests and the browser tests. CI does not run `--eval`, because
 
 ### Build a notarized installer
 
-The public 0.4.2 workflow signs ad hoc. To submit a distribution build to Apple, install a **Developer ID Application** identity with its private key. Save a Keychain profile with `xcrun notarytool store-credentials`. Follow [Apple’s notarization guide](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow).
+The public installer workflow signs ad hoc. To submit a distribution build to Apple, install a **Developer ID Application** identity with its private key. Save a Keychain profile with `xcrun notarytool store-credentials`. Follow [Apple’s notarization guide](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow).
 
 Set `NIB_NOTARY_PROFILE` to that profile name when you run `bash Source/make-dmg.sh`. The script selects a Developer ID Application identity. If you have several, set `NIB_SIGN` to the full name of the intended identity. The script signs the disk image, submits it to Apple, waits for acceptance, staples the ticket and checks the result. Only then does it replace the previous installer. A notarized build omits the first-launch help and shortcut.
 

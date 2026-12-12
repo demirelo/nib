@@ -1419,6 +1419,17 @@ enum ProofEngine {
         return parts(source) == parts(result)
     }
 
+    // "This models capabilities" can use "models" as a verb. Look for an action before
+    // the owner or a verb after the property. Skip compounds like "systems performance report".
+    // Keep the same contexts in Browser/engine.js.
+    private static let missingPossessive = try! NSRegularExpression(
+        pattern: #"\b(?:(test|check|assess|measure|evaluate|compare|review|explore|benchmark|examine)[ \t]+)?"#
+            + #"(this|these)[ \t]+(?:(?:new|old|latest|language|ai)[ \t]+)?"#
+            + #"((?:model|system|device|tool|app|agent|engine|server|platform|network)s)"#
+            + #"(?=[ \t]+(?:capabilities|capability|performance|accuracy|reliability|limitations|strengths|weaknesses|efficiency|latency|capacity|stability)\b"#
+            + #"(?:[ \t]+(is|are|was|were)\b|[ \t]+(?:and|or|in|on|with|for|against|under|today|now)\b|[ \t]*(?:$|[.!?,;:)"”'’\r\n])))"#,
+        options: .caseInsensitive)
+
     /// The instant fixes of the fixed rules, or nil. The rules are English, so text that is clearly in
     /// another language gets none: Swedish "adress" is right.
     static func fallback(_ text: String) -> String? {
@@ -1446,6 +1457,15 @@ enum ProofEngine {
                 result.replaceSubrange(range, with: replacement)
                 masked?.replaceCharacters(in: match.range, with: replacement)
             }
+        }
+        let prose = (masked as String?) ?? result
+        for match in missingPossessive.matches(in: prose, range: NSRange(prose.startIndex..., in: prose)).reversed() {
+            guard match.range(at: 1).location != NSNotFound || match.range(at: 4).location != NSNotFound,
+                  let owner = Range(match.range(at: 3), in: result),
+                  !config.dictionary.contains(where: { $0.lowercased() == result[owner].lowercased() }) else { continue }
+            let plural = (prose as NSString).substring(with: match.range(at: 2)).lowercased() == "these"
+            let apostrophe = result[..<owner.lowerBound].suffix(48).last { $0 == "'" || $0 == "’" } ?? "'"
+            result.insert(apostrophe, at: plural ? owner.upperBound : result.index(before: owner.upperBound))
         }
         return result == text ? nil : result
     }

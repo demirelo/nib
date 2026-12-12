@@ -57,6 +57,14 @@ try {
     assert.equal(await text(selector), fixed + " More", selector + " continues at the end");
   }
 
+  // A missing apostrophe should show a fix without the Mac helper or a final period.
+  await reset();
+  await page.locator("#plain").fill("Let's test this models capabilities");
+  await click(".chip");
+  assert.equal(await text("#plain"), "Let's test this model's capabilities");
+  await page.keyboard.type(" now");
+  assert.equal(await text("#plain"), "Let's test this model's capabilities now", "keep typing at the end");
+
   // The same caret can also be before the correction.
   await reset();
   await page.focus("#rich");

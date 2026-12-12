@@ -27,6 +27,25 @@ expect(fixes("I should of gone.").join() === "should of>should have", "modal hav
 expect(fixes("I could of course go.").length === 0, "of course is fine");
 expect(fixes("It is a error.").join() === "a>an", "article");
 expect(fixes("This is fine.").length === 0, "clean text");
+const possessive = "Let's test this models capabilities";
+expect(fixes(possessive).join() === "models>model's", "missing possessive before the sentence ends");
+expect(fixes("Let's test these models capabilities").join() === "models>models'", "plural possessive");
+expect(fixes("Let’s test this models capabilities.").join() === "models>model’s", "match curly apostrophes");
+expect(fixes("Check this new systems performance.").join() === "systems>system's", "edit only the owner");
+expect(fixes("TEST THIS MODELS ACCURACY").join() === "MODELS>MODEL'S", "keep capitals");
+expect(fixes('"Let\'s test this models capabilities"').join() === "models>model's", "quoted draft");
+expect(fixes("Let's see what this models capabilities are.").join() === "models>model's", "following verb");
+expect(fixes("Test this models accuracy and check these tools capabilities.").join() === "models>model's,tools>tools'",
+  "two owners in one sentence");
+expect(nibCheck(possessive, false, new Set(), new Set(["models"])).length === 0, "respect the personal dictionary");
+for (const text of [
+  "This models capabilities accurately.", "A test that models performance.", "I think this models speed well.",
+  "Let's test these models.", "Let's test this model's capabilities.", "Compare the models’ capabilities.",
+  "Let's test these models' capabilities.", "Check these models work.", "Check these models speed up the task.",
+  "Review this systems performance report.", "Check these systems reliability metrics.",
+  "Check this models.txt file.", "Test this #models performance.", "Test this models capability.txt.",
+  "Use `test this models capabilities` here."
+]) expect(fixes(text).length === 0, "leave the sentence alone: " + text);
 expect(fixes("See https://exmaple.com/recieve now.").length === 0, "links are protected");
 expect(fixes("Mail recieve@exmaple.com now.").length === 0, "emails are protected");
 expect(fixes("Run `recieve` now.").length === 0, "inline code is protected");

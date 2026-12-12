@@ -209,6 +209,14 @@ globalThis.nibCheck = (() => {
     return !subject || startsClause(subject, prefix);
   }
 
+  // Keep this in sync with ProofEngine. "This models capabilities" alone can use a verb.
+  const missingPossessive = new RegExp(
+    "\\b(?:(test|check|assess|measure|evaluate|compare|review|explore|benchmark|examine)[ \\t]+)?" +
+    "(this|these)[ \\t]+(?:(?:new|old|latest|language|ai)[ \\t]+)?" +
+    "((?:model|system|device|tool|app|agent|engine|server|platform|network)s)" +
+    "(?=[ \\t]+(?:capabilities|capability|performance|accuracy|reliability|limitations|strengths|weaknesses|efficiency|latency|capacity|stability)\\b" +
+    "(?:[ \\t]+(is|are|was|were)\\b|[ \\t]+(?:and|or|in|on|with|for|against|under|today|now)\\b|[ \\t]*(?:$|[.!?,;:)\"”'’\\r\\n])))", "gi");
+
   const rules = [
     ["repeated", "Grammar", /\b([a-z]+)([ \t]+)\1\b/gi,
       "This word appears twice in a row.", m => [m[1]], (m, text) =>
@@ -420,6 +428,16 @@ globalThis.nibCheck = (() => {
         const replacements = replace(match).map(value => matchCase(match[0], value));
         report(rule, kind, match.index + offset, length, message, replacements);
       }
+    }
+
+    for (const m of searchable.matchAll(missingPossessive)) {
+      const [, action, determiner, owner, verb] = m;
+      if ((!action && !verb) || personal.has(owner.toLowerCase())) continue;
+      const start = m.index + m[0].length - owner.length;
+      const apostrophe = text.slice(Math.max(0, start - 48), start).match(/['’]/g)?.at(-1) ?? "'";
+      const plural = determiner.toLowerCase() === "these";
+      const fix = plural ? owner + apostrophe : owner.slice(0, -1) + apostrophe + owner.at(-1);
+      report("possessive", "Grammar", start, owner.length, "Use an apostrophe to show possession.", [fix]);
     }
 
     for (const m of searchable.matchAll(/\b(a|an)(?=[ \t]+([A-Za-z]+)\b)/gi)) {

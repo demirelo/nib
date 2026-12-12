@@ -425,6 +425,10 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func askAccessibility() {
         let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
+        // The permission prompt appears only once. A retry from the menu must still open the list.
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     @objc private func toggleApp(_ sender: NSMenuItem) {

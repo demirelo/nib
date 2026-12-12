@@ -26,7 +26,8 @@ globalThis.nibCheck = (() => {
   emailing emails fintech frontend frontends fullscreen github gitlab graphql html https hyperparameter
   hyperparameters iframe internet ios ipad iphone javascript jpeg json kanban localhost login logins
   macbook macos markdown metadata microservice microservices middleware minting multisig npm oauth offline
-  ok okay online onchain offchain openai onboarding permalink podcast podcasts popover postmortem
+  ok okay online onchain offchain openai onboarding permalink pm podcast podcasts popover postmortem
+  organise organisation realise realisation recognise prioritise finalise standardise
   preprint preprints pressroom profiler repo repos rerun reruns roadmap sandbox sandboxed screenshot
   screenshots sdk selfie selfies semver serverless signup slack smartwatches smartwatch startups
   subagent subagents subreddit substack telemetry terraform timezone timezones timestamp timestamps
@@ -40,7 +41,7 @@ globalThis.nibCheck = (() => {
   // of this checker over 1.5 million words of correct English: each word here got a spelling mark there,
   // and the macOS dictionary accepts it as English. A word of three letters can hide a real typo, so
   // only the few in `shortKept` count.
-  const shortKept = new Set(["box", "etc", "ids", "pdf", "png", "css", "xml"]);
+  const shortKept = new Set(["box", "etc", "ids", "pdf", "png", "css", "xml", "env", "var"]);
   const commonAdded = `abs accessor accessors ack actionability addressable ads adversarial adversarially affordance agentic alloc allowlist allowlisted allowlisting
   allowlists anonymized anymore anytime arbitrage arg args aspirational associativity asynchronously attendees auditable autocomplete autofill
   autogenerate autoload automate automates automation automations avatar avatars avoidant awk babysit backlinks backoff backslash backslashes backtest
@@ -180,26 +181,57 @@ globalThis.nibCheck = (() => {
     return guesses;
   }
 
+  // Look back only a few words, even in a long document.
+  const before = (match, text) => text.slice(Math.max(0, match.index - 48), match.index);
+  function singleSubject(match, text) {
+    // A pronoun beside a verb need not be its whole subject: "He and I are", "each of those is".
+    return !/\b(?:and|or|nor|of|like|unlike|to|from|with|without|for|by|on|among|between|about|against|beside|near|behind|including|except)\s+$/i.test(before(match, text));
+  }
+
+  function haveAgreement(match, text) {
+    const prefix = before(match, text);
+    if (!singleSubject(match, text) || /\b(?:does|did|do|could|would|should|must|may|might|will|shall|can)(?:n['’]t)?\s+$/i.test(prefix)) return false;
+    // "I insist that he have a chance." A request can take the subjunctive.
+    return !match[2] || !/\b(?:(?:insist|ask|request|demand|recommend|suggest|require)(?:s|ed)?|important|essential|necessary) that\s+$/i.test(prefix);
+  }
+
+  function startsClause(match, text) {
+    return /(?:^|[\n\r.!?;:,“"‘(]|\b(?:but|so|because|if|when|while|then|think|know|hope|guess|sure|that|said|say|whether|why|how|though|although|unless))[ \t]*$/i.test(before(match, text));
+  }
+
+  function participle(match, text) {
+    const tail = text.slice(match.index + match[0].length);
+    if (/^saw$/i.test(match[2]) && /^[ -](?:blades?|teeth|marks?)\b/i.test(tail)) return false;
+    if (/^did$/i.test(match[2]) && /^ not\b/i.test(tail)) return false;
+    // "The money she had went to rent." Here "went" belongs to "money".
+    const prefix = before(match, text);
+    const subject = /\b(?:I|we|you|they|he|she|it) $/i.exec(prefix);
+    return !subject || startsClause(subject, prefix);
+  }
+
   const rules = [
     ["repeated", "Grammar", /\b([a-z]+)([ \t]+)\1\b/gi,
-      "This word appears twice in a row.", m => [m[1]], m => !/^(had|that|very|really|so|bye|no|yes|never)$/i.test(m[1])],
+      "This word appears twice in a row.", m => [m[1]], (m, text) =>
+        !/^(had|that|very|really|so|bye|no|yes|never)$/i.test(m[1]) &&
+        !(/^(?:is|was)$/i.test(m[1]) && /\b(?:what|how) \w+ $/i.test(before(m, text)))],
     ["modal-have", "Grammar", /\b(could|should|would|might|must) of\b/gi,
-      "Use “have” after a modal verb here.", m => [m[1] + " have"], (m, text) => !/^\s+(?:course|all)\b/i.test(text.slice(m.index + m[0].length))],
+      "Use “have” after a modal verb here.", m => [m[1] + " have"], (m, text) =>
+        !/\b(?:the|a|full|sheer) $/i.test(before(m, text)) &&
+        !/^\s+(?:course|all|necessity)\b/i.test(text.slice(m.index + m[0].length))],
     ["then-than", "Grammar", /\b(more|less|fewer|rather|better|worse|greater|higher|lower|longer|shorter) then\b(?=[ \t]+(?:a|an|the|[0-9]+|you|me|us|them|we|they|he|she|it|expected|before)\b)/gi,
       "Use “than” to make a comparison.", m => [m[1] + " than"]],
     ["singular-be", "Grammar", /\b(he|she|it|this) are\b/gi,
-      "Check whether the verb agrees with the singular subject.", m => [m[1] + " is"]],
+      "Check whether the verb agrees with the singular subject.", m => [m[1] + " is"], singleSubject],
     ["plural-be", "Grammar", /\b(we|they|you|these|those) (is|was)\b/gi,
-      "Check whether the verb agrees with the subject.", m => [m[1] + (m[2].toLowerCase() === "is" ? " are" : " were")]],
+      "Check whether the verb agrees with the subject.", m => [m[1] + (m[2].toLowerCase() === "is" ? " are" : " were")], singleSubject],
     ["first-be", "Grammar", /\bI (is|are)\b/gi,
-      "Use “am” with “I.”", () => ["I am"]],
+      "Use “am” with “I.”", () => ["I am"], singleSubject],
     ["have-agreement", "Grammar", /\b(?:(I|we|you|they) has|(he|she|it) have)\b/gi,
-      "Check whether “have” agrees with the subject.", m => [m[1] ? m[1] + " have" : m[2] + " has"],
-      (m, text) => !/\b(?:does|did|do|could|would|should|must|may|might|will|shall)\s*$/i.test(text.slice(Math.max(0, m.index - 14), m.index))],
+      "Check whether “have” agrees with the subject.", m => [m[1] ? m[1] + " have" : m[2] + " has"], haveAgreement],
     ["do-agreement", "Grammar", /\b(?:(he|she|it) (don['’]t|do not)|(I|we|you|they) (doesn['’]t|does not))\b/gi,
       "Check whether “do” agrees with the subject.", m => [m[1] ?
         m[1] + (/not$/i.test(m[2]) ? " does not" : m[2].includes("’") ? " doesn’t" : " doesn't") :
-        m[3] + (/not$/i.test(m[4]) ? " do not" : m[4].includes("’") ? " don’t" : " don't")]],
+        m[3] + (/not$/i.test(m[4]) ? " do not" : m[4].includes("’") ? " don’t" : " don't")], singleSubject],
     ["im", "Grammar", /\bim\b/g, "Use “I'm” for “I am.”", () => ["I'm"]],
     ["confused-loose", "Grammar", /\b(loose)(?=\s+(?:your|my|his|her|their|our)\s+(?:way|mind|money|job|keys|phone|wallet|patience|balance)\b)/gi,
       "Use “lose” when something goes missing.", () => ["lose"]],
@@ -209,7 +241,7 @@ globalThis.nibCheck = (() => {
       "Use the past participle after “have.”", m => [m[1] + " " + ({
         went:"gone", saw:"seen", wrote:"written", took:"taken", ate:"eaten", gave:"given",
         did:"done", drove:"driven", spoke:"spoken", broke:"broken", chose:"chosen", fell:"fallen"
-      })[m[2].toLowerCase()]]],
+      })[m[2].toLowerCase()]], participle],
     ["spacing", "Punctuation", /([^\s\r\n])([ \t]{2,})(?=\S)/g,
       "One space is enough here.", () => [" "], m => !m[2].includes("\t"), m => [1, m[2].length]],
     ["before-punctuation", "Punctuation", /[ \t]+(?=[,.;!?](?:\s|$))/g,
@@ -359,25 +391,25 @@ globalThis.nibCheck = (() => {
   globalThis.nibLanguage = language;
 
   const priority = { Grammar: 4, Punctuation: 3, Spelling: 2, Style: 1 };
-  function checkDraft(text, includeStyle, ignored, personal) {
+  function checkDraft(text, includeStyle, ignored, personal, sentences) {
     if (!text.trim()) return [];
     if (!dictionary) dictionary = new Set([...nibWords.split(/\s+/), ...modernWords, ...commonAdded]);
     const issues = [];
-    const protectedSpans = [...text.matchAll(/```[\s\S]*?(?:```|$)|`[^`\n]+`|(?:https?:\/\/|www\.)[^\s<>()]+|\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b|\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|dev|ai|ch|edu|gov)\b/gi)]
+    const protectedSpans = [...text.matchAll(/```[\s\S]*?(?:```|$)|`[^`\n]+`|(?:https?:\/\/|www\.)[^\s<>()]+|\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b|[@#][\p{L}\p{M}\p{N}_]+|(?<!\S)\S*[/\\_]\S*|\b[\w-]+(?:\.[\w-]+)+\b/giu)]
       .map(m => [m.index, m.index + m[0].length]);
     const unprotected = text.split("");
     for (const [start, end] of protectedSpans) {
       for (let i = start; i < end; i++) if (unprotected[i] !== "\n") unprotected[i] = "\u0000";
     }
     const searchable = unprotected.join("");
-    function report(rule, kind, start, length, message, replacements) {
+    function report(rule, kind, start, length, message, replacements, guess = false) {
       if (searchable.slice(start, start + length).includes("\u0000")) return;
       const fragment = text.slice(start, start + length);
       // U+FFFC stands for a part of the page that the user cannot edit, such as a mention. No fix may cover it.
       if (fragment.includes("￼")) return;
       const key = rule + ":" + fragment.toLowerCase().replaceAll("’", "'");
       if (ignored.has(key)) return;
-      issues.push({ id: rule + "-" + start, key, kind, start, end: start + length, fragment, message, replacements });
+      issues.push({ id: rule + "-" + start, key, kind, start, end: start + length, fragment, message, replacements, guess });
     }
 
     for (const [rule, kind, pattern, message, replace, guard, subrange] of rules) {
@@ -391,6 +423,8 @@ globalThis.nibCheck = (() => {
     }
 
     for (const m of searchable.matchAll(/\b(a|an)(?=[ \t]+([A-Za-z]+)\b)/gi)) {
+      // The capital in "Series A update" names a round, not an article.
+      if (m[1] === "A" && !startsClause(m, searchable)) continue;
       const next = m[2];
       if (!/^[a-z]+$/.test(next) || !inDictionary(next)) continue;
       if (/^(?:herb|historic|historical|hotel|homage|haus|ouija)/.test(next)) continue;
@@ -412,7 +446,7 @@ globalThis.nibCheck = (() => {
         report("spell", "Spelling", m.index, word.length, "Possible misspelling.", [matchCase(word, knownTypos.get(lower))]);
         continue;
       }
-      if (word !== lower || lower.includes("'") || inDictionary(lower)) continue;
+      if (word !== lower || lower.includes("'") || chatWords.has(lower) || inDictionary(lower)) continue;
       // A space typed one key early or late: "thi sis" is "this is".
       const next = /^ ([a-z]+)(?![\p{L}\p{N}_'’])/u.exec(searchable.slice(m.index + word.length));
       const usable = part => part.length > 1 ? common.has(part) || (part.length > 3 && inDictionary(part)) : part === "a";
@@ -422,7 +456,7 @@ globalThis.nibCheck = (() => {
         report("space", "Spelling", m.index, word.length + 1 + next[1].length, "The space looks misplaced.", [shifted.join(" ")]);
         continue;
       }
-      report("spell", "Spelling", m.index, word.length, "This word isn’t in the spelling dictionary.", spellingGuesses(lower));
+      report("spell", "Spelling", m.index, word.length, "This word isn’t in the spelling dictionary.", spellingGuesses(lower), true);
     }
 
     const occupied = new Uint8Array(text.length);
@@ -433,7 +467,7 @@ globalThis.nibCheck = (() => {
       occupied.fill(1, issue.start, issue.end);
       accepted.push(issue);
     }
-    const sentences = globalThis.nibSentences ? nibSentences(text) : [{ start: 0, end: text.length, text }];
+    sentences ??= globalThis.nibSentences ? nibSentences(text) : [{ start: 0, end: text.length, text }];
     const foreign = sentences.filter(sentence => language(sentence.text) === "other");
     return accepted
       .filter(issue => !foreign.some(sentence => issue.start < sentence.end && issue.end > sentence.start))

@@ -8,26 +8,6 @@ private final class Card: NSView {
     }
 }
 
-/// The round mark at the left of a step: its number, or a check mark when the step is done.
-/// It draws the text itself. A label in a circle sits too high, because a label leaves room below the baseline.
-private final class Badge: NSView {
-    var text = "" { didSet { needsDisplay = true } }
-    var color = NSColor.systemGreen { didSet { needsDisplay = true } }
-
-    override var intrinsicContentSize: NSSize { NSSize(width: 26, height: 26) }
-
-    override func draw(_ dirtyRect: NSRect) {
-        color.setFill()
-        NSBezierPath(ovalIn: bounds).fill()
-        let font = NSFont.systemFont(ofSize: 13, weight: .bold)
-        let string = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.white])
-        // Centre the capital height of the font, so a digit sits in the middle of the circle.
-        let width = string.size().width
-        let baseline = bounds.midY - font.capHeight / 2
-        string.draw(at: CGPoint(x: bounds.midX - width / 2, y: baseline + font.descender))
-    }
-}
-
 /// One model that a server on this Mac offers.
 private struct Offer {
     let server: String
@@ -41,26 +21,36 @@ private struct Offer {
     func same(_ other: Offer) -> Bool { name == other.name && sameServer(other) }
 }
 
-/// The setup guide. It shows on the first launch and walks through the four steps
-/// that Nib cannot do for the user: the permission, the model, the browser extension and a first try.
+/// The first correction works before the user grants access or selects a model.
 @MainActor
 final class WelcomeWindow: NSObject, NSWindowDelegate {
+    private enum Page: Int { case start, browser, model }
     private var window: NSWindow?
+    private var tabs: NSSegmentedControl!
+    private var pages: [NSView] = []
+    private var accessTitle: NSTextField!
     private var accessStatus: NSTextField!
     private var accessButton: NSButton!
+    private var revealButton: NSButton!
+    private var accessControls: NSStackView!
+    private var closeButton: NSButton!
     private var browserStatus: NSTextField!
-    private var accessBadge: Badge!
-    private var browserBadge: Badge!
     private var timer: Timer?
+    private var trusted: Bool?
+    private var asked = false
+    private var demoText: NSTextField!
+    private var demoHint: NSTextField!
+    private var demoButton: NSButton!
+    private var corrected = false
 
     private var useApple: NSButton!
     private var useServer: NSButton!
     private var appleHint: NSTextField!
     private var modelPopup: NSPopUpButton!
+    private var serverControls: NSStackView!
     private var lookButton: NSButton!
     private var modelNote: NSTextField!
     private var modelStatus: NSTextField!
-    private var modelBadge: Badge!
 
     // The state of the model step. `showModel` draws the controls from these values and from nothing else,
     // so `render` can set them and needs no network.
@@ -102,9 +92,14 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
 
     func open() {
         if window == nil { build() }
+        if window?.isVisible != true {
+            asked = false
+            corrected = false
+            showAccess(AXIsProcessTrusted())
+            showExample()
+            display(.start)
+        }
         refresh()
-        adoptSavedModel()
-        lookForModels()
         if timer == nil {
             // The permission changes in System Settings, so the window looks again every second.
             let tick = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
@@ -118,36 +113,41 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
         window?.makeKeyAndOrderFront(nil)
     }
 
-    /// Pictures of the guide, for `Nib --render`. The model step is set by hand:
-    /// a picture must not ask the network and must not change what is saved.
+    /// Render all paths with fixed examples, independent of this Mac's settings and permissions.
     func render() -> [(name: String, png: Data)] {
         if window == nil { build() }
-        refresh()
         var pictures: [(name: String, png: Data)] = []
-        func picture(_ name: String) {
-            showModel()
-            resize()
+        func picture(_ name: String, _ page: Page) {
+            display(page)
             if let data = window?.contentView?.png() { pictures.append((name, data)) }
         }
-        // The first state: nothing is saved, and the search for models still runs.
-        (chosen, wantsServer, appleReady, looking, answered, offers) = (ProofConfig(), false, true, true, false, [])
-        picture("welcome")
-        // The longest messages, to catch a layout that overflows.
-        show("Allowed. Nib can read and correct text.", color: .systemGreen, in: accessStatus)
-        mark(accessBadge, number: 1, done: true)
-        show(WelcomeWindow.addedText(browser: "Brave Browser"), color: .systemGreen, in: browserStatus)
-        mark(browserBadge, number: 3, done: true)
-        let long = Offer(server: WelcomeWindow.servers[0].address, name: "hf.co/bartowski/Qwen3-30B-A3B-Instruct-2507-GGUF:Q4_K_M")
+        asked = false
+        corrected = false
+        showAccess(false)
+        showExample()
+        picture("welcome", .start)
+        tryExample()
+        picture("welcome-tried", .start)
+        asked = true
+        showAccess(false)
+        picture("welcome-waiting", .start)
+        showAccess(true)
+        picture("welcome-allowed", .start)
+        show(Self.addedText(browser: "Brave Browser"), color: .secondaryLabelColor, in: browserStatus)
+        picture("welcome-browser", .browser)
+        showModel()
+        picture("welcome-apple", .model)
+        let long = Offer(server: Self.servers[0].address, name: "hf.co/bartowski/Qwen3-30B-A3B-Instruct-2507-GGUF:Q4_K_M")
         offers = [Offer(server: long.server, name: "qwen3:latest"), long]
-        (chosen, wantsServer, looking, answered) = (ProofConfig(server: long.server, model: long.name), true, false, true)
-        picture("welcome-done")
-        // The tallest state: Apple's model is off and no server runs.
+        (chosen, wantsServer, appleReady, looking, answered) = (ProofConfig(server: long.server, model: long.name), true, true, false, true)
+        showModel()
+        picture("welcome-done", .model)
         (chosen, appleReady, answered, offers) = (ProofConfig(), false, false, [])
-        picture("welcome-no-server")
+        showModel()
+        picture("welcome-no-server", .model)
         return pictures
     }
 
-    private let green = NSColor(srgbRed: 0.16, green: 0.42, blue: 0.32, alpha: 1)
     /// The width of the text inside a step card.
     private let textWidth: CGFloat = 420
 
@@ -160,55 +160,35 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
         return field
     }
 
-    /// One step: a numbered card with a title, a short text, buttons, and a status line below the buttons.
-    /// The status has its own line, so a long message never pushes the card wider.
-    /// `body` holds rows of a step that needs more than one line of buttons. They stand above the status.
-    private func step(_ number: Int, _ title: String, _ text: String, _ controls: [NSView], body: [NSView] = [],
-                      status: NSTextField? = nil) -> (card: NSView, badge: Badge) {
-        let badge = Badge()
-        badge.text = String(number)
-        badge.color = green
-        badge.setContentHuggingPriority(.required, for: .horizontal)
-        badge.setContentHuggingPriority(.required, for: .vertical)
-
-        var rows: [NSView] = [label(title, size: 14, weight: .semibold)]
-        if !text.isEmpty { rows.append(label(text, size: 12, color: .secondaryLabelColor)) }
-        let lead = rows.count - 1
-        if !controls.isEmpty {
-            let row = NSStackView(views: controls)
-            row.orientation = .horizontal
-            row.spacing = 8
-            rows.append(row)
+    private func card(_ symbol: String, _ rows: [NSView]) -> NSView {
+        let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil)!)
+        icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 18, weight: .medium)
+        icon.contentTintColor = NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? .systemMint : .systemTeal
         }
-        rows += body
-        if let status { rows.append(status) }
+        icon.widthAnchor.constraint(equalToConstant: 26).isActive = true
         let column = NSStackView(views: rows)
         column.orientation = .vertical
         column.alignment = .leading
-        column.spacing = 6
-        if !controls.isEmpty || !body.isEmpty { column.setCustomSpacing(10, after: rows[lead]) }
-        for row in body { column.setCustomSpacing(10, after: row) }
+        column.spacing = 9
         column.widthAnchor.constraint(equalToConstant: textWidth).isActive = true
-        // A stack view may clip its content when space is short. These must never clip.
         column.setClippingResistancePriority(.required, for: .vertical)
-        let line = NSStackView(views: [badge, column])
+        let line = NSStackView(views: [icon, column])
         line.orientation = .horizontal
         line.alignment = .top
         line.spacing = 12
         line.setClippingResistancePriority(.required, for: .vertical)
         line.translatesAutoresizingMaskIntoConstraints = false
-
         let card = Card()
-        card.translatesAutoresizingMaskIntoConstraints = false
         card.addSubview(line)
         NSLayoutConstraint.activate([
             line.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 14),
-            line.trailingAnchor.constraint(lessThanOrEqualTo: card.trailingAnchor, constant: -14),
-            line.topAnchor.constraint(equalTo: card.topAnchor, constant: 12),
-            line.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -12),
+            line.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -14),
+            line.topAnchor.constraint(equalTo: card.topAnchor, constant: 15),
+            line.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -15),
             column.bottomAnchor.constraint(equalTo: line.bottomAnchor)
         ])
-        return (card, badge)
+        return card
     }
 
     private func status() -> NSTextField {
@@ -255,17 +235,56 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
         header.orientation = .horizontal
         header.spacing = 12
 
-        accessButton = NSButton(title: "Allow Access…", target: self, action: #selector(allow))
-        accessStatus = status()
+        tabs = NSSegmentedControl(labels: ["Get started", "Browser", "Model"], trackingMode: .selectOne,
+                                  target: self, action: #selector(changePage))
+        tabs.segmentDistribution = .fillEqually
+        tabs.controlSize = .large
+        tabs.setAccessibilityLabel("Setup guide")
+
+        demoText = label("", size: 16)
+        demoHint = label("", size: 12, color: .secondaryLabelColor)
+        demoButton = NSButton(title: "", target: self, action: #selector(tryExample))
+        let demoLine = NSStackView(views: [demoText, demoButton])
+        demoLine.orientation = .horizontal
+        demoLine.spacing = 14
+        let demo = card("pencil.line", [label("Try a correction", size: 14, weight: .semibold), demoLine, demoHint])
+
+        accessTitle = label("", size: 14, weight: .semibold)
+        accessStatus = label("", size: 13, color: .secondaryLabelColor)
+        accessButton = NSButton(title: "Open Accessibility Settings…", target: self, action: #selector(allow))
+        accessButton.controlSize = .large
+        accessButton.bezelColor = NSColor(srgbRed: 0.13, green: 0.38, blue: 0.29, alpha: 1)
+        revealButton = NSButton(title: "Show Nib in Finder", target: self, action: #selector(revealApp))
+        accessControls = NSStackView(views: [accessButton, revealButton])
+        accessControls.orientation = .horizontal
+        accessControls.spacing = 8
+        let permission = card("hand.raised", [accessTitle, accessStatus, accessControls])
+        let start = NSStackView(views: [demo, permission])
+        start.orientation = .vertical
+        start.spacing = 12
+
         let show = NSButton(title: "Show Extension Folder", target: self, action: #selector(showExtension))
         show.isHidden = extensionFolder == nil
         let connect = NSButton(title: "Add to Browser", target: self, action: #selector(connect))
+        let actions = NSStackView(views: [connect, show])
+        actions.orientation = .horizontal
+        actions.spacing = 8
         browserStatus = status()
+        let browser = card("globe", [
+            label("Check text in your browser", size: 14, weight: .semibold),
+            label("Optional for Chrome, Brave, Edge, Arc, Opera, Vivaldi and Chromium. The extension checks text on this Mac.",
+                  size: 13, color: .secondaryLabelColor),
+            label("1. Click Add to Browser to open Extensions and Finder.", size: 13),
+            actions,
+            label("2. Turn on Developer mode on the Extensions page.", size: 13),
+            label("3. Drag the Nib Browser Extension folder from Finder onto the Extensions page.", size: 13),
+            browserStatus
+        ])
 
         // Two radio buttons with one action and one parent view would form a group by themselves.
         // Here each one has its own parent, so `showModel` sets both states.
         useApple = NSButton(radioButtonWithTitle: "Apple's on-device model", target: self, action: #selector(chooseModel(_:)))
-        useServer = NSButton(radioButtonWithTitle: "A larger model from Ollama or LM Studio on this Mac", target: self,
+        useServer = NSButton(radioButtonWithTitle: "Ollama or LM Studio on this Mac", target: self,
                              action: #selector(chooseModel(_:)))
         appleHint = label("", size: 12, color: .secondaryLabelColor, width: textWidth - 20)
         modelPopup = NSPopUpButton(frame: .zero, pullsDown: false)
@@ -276,52 +295,37 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
         modelPopup.widthAnchor.constraint(equalToConstant: 270).isActive = true
         modelPopup.setAccessibilityLabel("Model")
         lookButton = NSButton(title: "Look Again", target: self, action: #selector(lookAgain))
-        let found = NSStackView(views: [modelPopup, lookButton])
-        found.orientation = .horizontal
-        found.spacing = 8
+        serverControls = NSStackView(views: [modelPopup, lookButton])
+        serverControls.orientation = .horizontal
+        serverControls.spacing = 8
         modelNote = label("", size: 12, color: .systemOrange, width: textWidth - 20)
         modelNote.isHidden = true
         modelStatus = status()
 
-        let done = NSButton(title: "Done", target: self, action: #selector(close))
-        done.keyEquivalent = "\r"
-        done.controlSize = .large
-        let foot = label("You find Nib behind the nib icon in the menu bar.\nThis guide is under More → Setup Guide…", size: 11,
-                         color: .tertiaryLabelColor, width: 340)
+        let model = card("cpu", [
+            label("Sentence checks", size: 14, weight: .semibold),
+            label("A model checks meaning and grammar in context. Spelling and basic grammar work without one.", size: 13, color: .secondaryLabelColor),
+            choice(useApple, [appleHint]),
+            choice(useServer, [label("Choose this if you already run a local model.", size: 12, color: .secondaryLabelColor),
+                               serverControls, modelNote]),
+            modelStatus
+        ])
+        pages = [start, browser, model]
+        closeButton = NSButton(title: "Done", target: self, action: #selector(close))
+        closeButton.controlSize = .large
+        let foot = label("Nib stays in the menu bar. To return, click the nib icon\nand choose More → Setup Guide…",
+                         size: 12, color: .secondaryLabelColor, width: 340)
         let spacer = NSView()
         spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let footer = NSStackView(views: [foot, spacer, done])
+        let footer = NSStackView(views: [foot, spacer, closeButton])
         footer.orientation = .horizontal
         footer.alignment = .centerY
 
-        let first = step(1, "Let Nib read and correct text",
-                         "Click the button, then turn on Nib in the Accessibility list that opens.",
-                         [accessButton], status: accessStatus)
-        accessBadge = first.badge
-        let second = step(2, "Choose the model",
-                          "", [],
-                          body: [choice(useApple, [appleHint]),
-                                 choice(useServer, [
-                                    label("Finds more errors and writes better suggestions. Needs about 5 GB of memory. Your text stays on this Mac.",
-                                          size: 12, color: .secondaryLabelColor, width: textWidth - 20),
-                                    found, modelNote])],
-                          status: modelStatus)
-        modelBadge = second.badge
-        let third = step(3, "Add Nib to your browser (optional)",
-                         "For Chrome, Brave, Edge, Arc and Vivaldi. Nib opens the Extensions page and shows the extension folder. There, turn on Developer mode and drag the folder onto the page.",
-                         [connect, show], status: browserStatus)
-        browserBadge = third.badge
-        let fourth = step(4, "Try it",
-                          "Type “I went two the store.” in any app and wait a second. Click the suggestion, or press ⌃⌥↩, to apply it.", [])
-
-        let column = NSStackView(views: [header, first.card, second.card, third.card, fourth.card, footer])
+        let column = NSStackView(views: [header, tabs] + pages + [footer])
         column.orientation = .vertical
         column.alignment = .leading
-        // Four cards must fit on a 13-inch screen, so the gaps are small.
-        column.spacing = 10
-        column.setCustomSpacing(16, after: header)
-        column.setCustomSpacing(12, after: fourth.card)
-        column.edgeInsets = NSEdgeInsets(top: 30, left: 22, bottom: 16, right: 22)
+        column.spacing = 15
+        column.edgeInsets = NSEdgeInsets(top: 30, left: 22, bottom: 18, right: 22)
         column.setClippingResistancePriority(.required, for: .vertical)
         column.translatesAutoresizingMaskIntoConstraints = false
 
@@ -342,8 +346,7 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
             column.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             content.widthAnchor.constraint(equalToConstant: 530)
         ]
-        // Every card and the footer take the full width, whatever their text.
-        for view in [first.card, second.card, third.card, fourth.card, footer] {
+        for view in [tabs!, start, browser, model, footer] {
             constraints.append(view.widthAnchor.constraint(equalTo: column.widthAnchor, constant: -44))
         }
         NSLayoutConstraint.activate(constraints)
@@ -352,66 +355,124 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
         window = panel
     }
 
-    /// A finished step shows a check mark in place of its number.
-    private func mark(_ badge: Badge, number: Int, done: Bool) {
-        badge.text = done ? "✓" : String(number)
-        badge.color = done ? .systemGreen : green
+    private func display(_ page: Page) {
+        tabs.selectedSegment = page.rawValue
+        for (index, view) in pages.enumerated() { view.isHidden = index != page.rawValue }
+        let needsAccess = page == .start && trusted != true
+        closeButton.title = needsAccess ? "Not now" : "Done"
+        closeButton.keyEquivalent = needsAccess ? "" : "\r"
+        accessButton.keyEquivalent = needsAccess ? "\r" : ""
+        resize()
+    }
+
+    @objc private func changePage() {
+        guard let page = Page(rawValue: tabs.selectedSegment) else { return }
+        if page == .model { adoptSavedModel() }
+        display(page)
+        // The default model needs no confirmation. Only look for servers on request.
+        if page == .model && wantsServer && !looking && !checking { lookForModels() }
+    }
+
+    static let example = "I recieved the report."
+
+    private func showExample() {
+        let source = Self.example
+        let fix = ProofEngine.fallback(source) ?? source
+        let edit = ProofEngine.wordEdit(from: source, to: fix)
+        let text = corrected ? fix : source
+        let range = (text as NSString).range(of: corrected ? edit.replacement : edit.original)
+        let example = NSMutableAttributedString(string: text, attributes: [
+            .font: NSFont.systemFont(ofSize: 16), .foregroundColor: NSColor.labelColor
+        ])
+        if range.location != NSNotFound {
+            if corrected {
+                example.addAttribute(.font, value: NSFont.systemFont(ofSize: 16, weight: .semibold), range: range)
+            } else {
+                example.addAttributes([.underlineStyle: NSUnderlineStyle.single.rawValue,
+                                       .underlineColor: NSColor.systemOrange], range: range)
+            }
+        }
+        demoText.attributedStringValue = example
+        demoButton.title = corrected ? "Try again" : "✓  " + edit.replacement
+        demoButton.setAccessibilityLabel(corrected ? "Reset example" : "Apply correction " + edit.replacement)
+        demoButton.keyEquivalent = corrected ? "" : "\r"
+        demoButton.keyEquivalentModifierMask = [.control, .option]
+        demoHint.stringValue = corrected ? "You applied the fix. You can ignore any suggestion."
+            : "Click the suggestion or press Control–Option–Return."
+    }
+
+    @objc private func tryExample() {
+        corrected.toggle()
+        showExample()
+        resize()
     }
 
     private func refresh() {
-        let trusted = AXIsProcessTrusted()
-        show(trusted ? "Allowed. Nib can read and correct text." : "Not allowed yet.",
-             color: trusted ? .systemGreen : .systemOrange, in: accessStatus)
-        accessButton.isEnabled = !trusted
-        mark(accessBadge, number: 1, done: trusted)
+        let enabled = AXIsProcessTrusted()
+        guard enabled != trusted else { return }
+        showAccess(enabled)
+        display(Page(rawValue: tabs.selectedSegment) ?? .start)
+    }
+
+    private func showAccess(_ enabled: Bool) {
+        trusted = enabled
+        accessTitle.stringValue = enabled ? "✓  Mac access is on" : "Use Nib in Mac apps"
+        if enabled {
+            accessStatus.stringValue = "In Notes, type “" + Self.example + "” Pause for a moment, then click the suggestion."
+        } else if asked {
+            accessStatus.stringValue = "Turn on Nib in Accessibility. If Nib is missing, click + and select Nib.app. This guide updates automatically."
+        } else {
+            accessStatus.stringValue = "Nib needs Accessibility to check text in other apps and apply the fixes you choose. Turn on Nib in System Settings."
+        }
+        revealButton.isHidden = !asked
+        accessControls.isHidden = enabled
     }
 
     @objc private func allow() {
+        asked = true
+        showAccess(false)
+        resize()
         askAccessibility?()
-        // The system prompt shows only once. The list itself always opens.
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(url)
-        }
+    }
+
+    @objc private func revealApp() {
+        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
     }
 
     static func addedText(browser: String?) -> String {
-        browser.map { "Connected. In " + $0 + ": turn on Developer mode, then drag “Nib Browser Extension” from Finder onto the page." }
-            ?? "Connected, but no supported browser is on this Mac. Nib works with Chrome, Brave, Edge, Arc and Vivaldi."
+        browser.map { "After you add the extension in " + $0 + ", open a website and click the Nib icon to check its status." }
+            ?? "Open a supported browser once, then click Add to Browser again."
     }
 
-    /// A browser lets no app add an extension. So this does every step that an app may do: it connects the
-    /// helper, opens the Extensions page, and puts the extension folder beside it. The drag is the user's.
     @objc private func connect() {
         defer { resize() }
         if let problem = connectBrowsers?() {
-            show("Could not connect: " + problem, color: .systemRed, in: browserStatus)
-            mark(browserBadge, number: 3, done: false)
+            show(problem, color: .systemRed, in: browserStatus)
             return
         }
-        mark(browserBadge, number: 3, done: true)
-        let folder: URL?
         do {
-            folder = try BrowserExtension.prepare()
+            guard let folder = try BrowserExtension.prepare() else {
+                show("This copy of Nib has no extension. Reinstall Nib and try again.", color: .systemRed, in: browserStatus)
+                return
+            }
+            let browser = openExtensionsPage?()
+            show(Self.addedText(browser: browser), color: browser == nil ? .systemOrange : .secondaryLabelColor, in: browserStatus)
+            if browser != nil {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
+            }
         } catch {
-            show("Connected, but the extension could not be copied: " + error.localizedDescription, color: .systemRed, in: browserStatus)
-            return
-        }
-        let browser = openExtensionsPage?()
-        show(WelcomeWindow.addedText(browser: browser), color: browser == nil ? .systemOrange : .systemGreen, in: browserStatus)
-        // Finder comes after the browser, so its window with the folder lies on top, ready for the drag.
-        if let folder, browser != nil {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { NSWorkspace.shared.activateFileViewerSelecting([folder]) }
+            show("Could not copy the extension. " + error.localizedDescription, color: .systemRed, in: browserStatus)
         }
     }
 
     // MARK: The model step
 
     /// Takes over what is saved, for example after the user changed the model in Settings.
-    private func adoptSavedModel() {
+    private func adoptSavedModel(force: Bool = false) {
         let saved = ProofConfig.saved()
         appleReady = ModelChoice.appleAvailable
         // While a save runs, the saved value is the old one. The save sets `chosen` when it ends.
-        guard !checking, saved.server != chosen.server || saved.model != chosen.model || window?.isVisible != true else {
+        guard !checking, force || saved.server != chosen.server || saved.model != chosen.model else {
             showModel()
             return
         }
@@ -426,6 +487,7 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
     private func lookForModels() {
         search += 1
         let run = search
+        let revision = ModelChoice.revision
         looking = true
         showModel()
         resize()
@@ -451,9 +513,11 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
             self.offers = zip(places, lists).flatMap { place, list in (list ?? []).map { Offer(server: place, name: $0) } }
             self.showModel()
             self.resize()
-            // The user selected "a larger model" before one was found. The pop-up button now shows a model
+            // The user chose a local server before one was found. The pop-up button now shows a model
             // as selected, so that model is saved.
-            if self.wantsServer, self.chosen.localServer == nil, !self.offers.isEmpty, !self.checking { self.saveModel() }
+            if self.wantsServer, self.chosen.localServer == nil, !self.offers.isEmpty, !self.checking {
+                self.saveModel(searchRevision: revision)
+            }
         }
     }
 
@@ -461,9 +525,10 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
     private func showModel() {
         useApple.state = wantsServer ? .off : .on
         useServer.state = wantsServer ? .on : .off
-        appleHint.stringValue = appleReady ? "No setup. Small and fast."
-            : "Apple Intelligence is off on this Mac. Turn it on in System Settings, or choose a local model."
-        appleHint.textColor = appleReady ? .secondaryLabelColor : .systemOrange
+        serverControls.isHidden = !wantsServer
+        appleHint.stringValue = appleReady ? "Ready to use. No setup needed."
+            : "Unavailable. Check Apple Intelligence in System Settings."
+        appleHint.textColor = .secondaryLabelColor
 
         let saved = chosen.localServer == nil ? nil : Offer(server: chosen.server, name: chosen.model)
         listed = offers
@@ -484,52 +549,42 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
         modelPopup.toolTip = modelPopup.titleOfSelectedItem
         modelPopup.isEnabled = !offers.isEmpty && !looking
         lookButton.isEnabled = !looking
-        modelNote.stringValue = answered ? "The server has no models. Run `ollama pull qwen3`, then click Look Again."
-            : "No model server runs. Install Ollama, run `ollama pull qwen3`, then click Look Again."
-        modelNote.isHidden = looking || !offers.isEmpty
+        modelNote.stringValue = answered ? "Load a model in Ollama or LM Studio, then click Look Again."
+            : "Start Ollama or LM Studio on this Mac, then click Look Again."
+        modelNote.isHidden = !wantsServer || looking || !offers.isEmpty
 
-        // The status line says what is active. The check mark needs a choice that works.
-        var done = false
         if checking {
             show("Checking…", color: .secondaryLabelColor, in: modelStatus)
         } else if let problem {
             show(problem, color: .systemRed, in: modelStatus)
         } else if let saved {
             if offers.contains(where: saved.same) {
-                show("Nib uses " + saved.name + ". If the server stops, Apple's model takes over.", color: .systemGreen, in: modelStatus)
-                done = true
+                show("Nib uses " + saved.name, color: .labelColor, in: modelStatus)
             } else if looking {
-                show("Nib is set to use " + saved.name + ".", color: .secondaryLabelColor, in: modelStatus)
+                show("Looking for " + saved.name + "…", color: .secondaryLabelColor, in: modelStatus)
             } else {
-                show("The server of " + saved.name + " does not answer. Apple's model takes over until it runs.",
-                     color: .systemOrange, in: modelStatus)
+                let fallback = appleReady ? "Nib can use Apple’s model." : "Basic checks still work."
+                show("The saved model is unavailable. " + fallback, color: .secondaryLabelColor, in: modelStatus)
             }
         } else if wantsServer {
-            // With no server and no Apple model, the two orange lines above already say all of it.
-            show(appleReady ? "No local model is chosen yet. Nib uses Apple's on-device model."
-                 : modelNote.isHidden ? "No local model is chosen yet." : "", color: .systemOrange, in: modelStatus)
-        } else if appleReady {
-            // Apple's model is the default, but the step is done only after the user chose it.
-            let confirmed = UserDefaults.standard.bool(forKey: WelcomeWindow.modelChosenKey)
-            show(confirmed ? "Nib uses Apple's on-device model." : "Nib uses Apple's on-device model for now. Choose one to confirm.",
-                 color: confirmed ? .systemGreen : .secondaryLabelColor, in: modelStatus)
-            done = confirmed
+            show(appleReady ? "Nib still uses Apple’s model." : "Basic checks still work.", color: .secondaryLabelColor, in: modelStatus)
         } else {
-            show("Apple's model is not available. Nib does spelling and basic checks only.", color: .systemOrange, in: modelStatus)
+            show(appleReady ? "Nib uses Apple’s on-device model." : "Nib uses spelling and basic grammar checks.",
+                 color: .secondaryLabelColor, in: modelStatus)
         }
-        mark(modelBadge, number: 2, done: done)
     }
 
-    /// True after the user picked a model in the guide. Until then the model step stays open.
-    static let modelChosenKey = "modelChosen"
-
     @objc private func chooseModel(_ sender: NSControl) {
-        UserDefaults.standard.set(true, forKey: WelcomeWindow.modelChosenKey)
         if sender === modelPopup {
             picked = listed.indices.contains(modelPopup.indexOfSelectedItem) ? listed[modelPopup.indexOfSelectedItem] : nil
             wantsServer = true
         } else {
             wantsServer = sender === useServer
+            if wantsServer && !looking && !checking {
+                problem = nil
+                lookForModels()
+                return
+            }
         }
         saveModel()
     }
@@ -541,7 +596,7 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
     }
 
     /// Saves the choice at once, through the same check that Settings uses.
-    private func saveModel() {
+    private func saveModel(searchRevision: Int? = nil) {
         saving?.cancel()
         saving = nil
         checking = false
@@ -562,9 +617,10 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
         picked = offer   // the button keeps this model while the check runs
         checking = true
         saving = Task { [weak self] in
-            let outcome = await ModelChoice.useServer(offer.server, model: offer.name, then: { self?.onChange?() })
+            let outcome = await ModelChoice.useServer(offer.server, model: offer.name, searchRevision: searchRevision,
+                                                      then: { self?.onChange?() })
             // Cancelled: a newer choice of the user is in charge of the window now.
-            guard let self, !Task.isCancelled, outcome != .cancelled else { return }
+            guard let self, !Task.isCancelled else { return }
             self.checking = false
             switch outcome {
             case .saved:
@@ -575,7 +631,9 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
                 self.problem = "Not saved. The server does not answer now. Start it, then click Look Again."
             case .notOffered:
                 self.problem = "Not saved. The server does not have this model now. Click Look Again."
-            case .badAddress, .cancelled:
+            case .cancelled:
+                self.adoptSavedModel(force: true)
+            case .badAddress:
                 self.problem = "Not saved. Choose the model in Settings."
             }
             self.showModel()
@@ -589,7 +647,9 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
         content.layoutSubtreeIfNeeded()
         let top = window.frame.maxY
         window.setContentSize(content.fittingSize)
-        window.setFrameTopLeftPoint(CGPoint(x: window.frame.minX, y: top))
+        let visible = window.screen?.visibleFrame
+        let y = visible.map { min($0.maxY, max(top, $0.minY + window.frame.height)) } ?? top
+        window.setFrameTopLeftPoint(CGPoint(x: window.frame.minX, y: y))
     }
 
     @objc private func showExtension() {
@@ -610,11 +670,21 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
     /// The user can come back from System Settings or from Nib Settings with another model or
     /// with Apple Intelligence turned on.
     func windowDidBecomeKey(_ notification: Notification) {
-        adoptSavedModel()
-        resize()
+        refresh()
+        if tabs.selectedSegment == Page.model.rawValue {
+            adoptSavedModel()
+            resize()
+        }
     }
 
     func windowWillClose(_ notification: Notification) {
+        search += 1
+        looking = false
+        if !checking {
+            wantsServer = chosen.localServer != nil
+            picked = nil
+            problem = nil
+        }
         timer?.invalidate()
         timer = nil
     }

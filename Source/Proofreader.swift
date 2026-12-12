@@ -5,8 +5,6 @@ import NaturalLanguage
 @MainActor
 enum SpellEngine {
     private static let tag = NSSpellChecker.uniqueSpellDocumentTag()
-    private static let skipped = try! NSRegularExpression(
-        pattern: #"`[^`]*`|https?://\S+|www\.\S+|[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}|[@#]\w+|\S*[/\\_]\S*|\b\w+\.\w+\b"#)
 
     // Modern and technical words the system dictionary does not know. Same list as the browser checker.
     private static let vocabulary: Set<String> = Set("""
@@ -58,7 +56,7 @@ enum SpellEngine {
                                     inSpellDocumentWithTag: tag, orthography: &orthography, wordCount: &wordCount)
         guard !results.isEmpty else { return nil }
         let language = known ?? orthography?.dominantLanguage ?? checker.language()
-        let protected = skipped.matches(in: text, range: NSRange(location: 0, length: source.length)).map(\.range)
+        let protected = ProofEngine.nonProseRanges(in: text)
         var edits: [(range: NSRange, text: String)] = []
         func valid(_ word: String) -> Bool {
             if word.count == 1 { return ["a", "i"].contains(word.lowercased()) }
@@ -83,7 +81,8 @@ enum SpellEngine {
                                       inSpellDocumentWithTag: tag, wordCount: nil).location == NSNotFound
             }) { continue }
             // A space typed one key early or late: "thi sis" is "this is".
-            if let shifted = shiftedSpace(source, range, caret: caret, valid: valid) {
+            if let shifted = shiftedSpace(source, range, caret: caret, valid: valid),
+               !protected.contains(where: { NSIntersectionRange($0, shifted.range).length > 0 }) {
                 edits.append(shifted)
                 continue
             }

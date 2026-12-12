@@ -15,7 +15,7 @@ struct Field {
     }
     func sameText(_ other: Field, allowNormalizedSpaces: Bool = false) -> Bool {
         pid == other.pid && CFEqual(element, other.element) &&
-            (allowNormalizedSpaces ? Self.sameEditorText(text, other.text) : text == other.text)
+            (allowNormalizedSpaces ? Self.sameEditorText(text, other.text) : text.utf16.elementsEqual(other.text.utf16))
     }
     /// Whether the next batch edit still has a valid target.
     func allowsBatchEdit(_ draft: Draft, focused: Field?) -> Bool {
@@ -54,4 +54,35 @@ struct Issue: Equatable {
     let fix: String
     /// True for a style suggestion on a sentence that has no error.
     var suggestion = false
+
+    /// Word and sentence replacement must produce the same UTF-16 positions. A model can
+    /// change an accent from two code units to one outside the words that look different.
+    var attempts: [(range: NSRange, old: String, new: String)] {
+        let whole = (range: draft.range, old: draft.text, new: fix)
+        let edit = ProofEngine.edit(from: draft.text, to: fix)
+        let result = (draft.text as NSString).replacingCharacters(in: edit.range, with: edit.replacement)
+        guard result.utf16.elementsEqual(fix.utf16) else { return [whole] }
+        let small = NSRange(location: draft.range.location + edit.range.location, length: edit.range.length)
+        return [(small, edit.original, edit.replacement), whole]
+    }
+
+    /// Keep the insertion point with the same text when a sentence has several changes.
+    func mappedCaret(_ caret: Int) -> Int {
+        let start = draft.range.location
+        if caret <= start { return caret }
+        if caret >= NSMaxRange(draft.range) { return caret + fix.utf16.count - draft.range.length }
+
+        // AX uses UTF-16 offsets. Match whole characters so the result cannot split an emoji.
+        let position = (draft.text as NSString).substring(to: caret - start).count
+        let edits = Array(fix).difference(from: Array(draft.text))
+        var removed = IndexSet()
+        for case let .remove(offset, _, _) in edits.removals { removed.insert(offset) }
+        var target = position - removed.count(in: 0..<position)
+        // Stay before a word replaced on the right. Otherwise follow inserted text, such as a comma.
+        let beforeReplacement = removed.contains(position) && !removed.contains(position - 1)
+        for case let .insert(offset, _, _) in edits.insertions {
+            if offset < target || (offset == target && !beforeReplacement) { target += 1 }
+        }
+        return start + fix.prefix(target).utf16.count
+    }
 }

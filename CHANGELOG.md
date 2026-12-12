@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Try a correction in **Get started** before granting Accessibility access. The guide updates when you turn on Nib. Browser and model settings have their own tabs.
+- Keep typing at the same place after a correction. Browser fixes also preserve text selections and scroll position in supported fields.
+- Click **+N** to review more suggestions in a browser. **Apply N fixes** groups corrections in plain text fields. One Undo restores the draft. Spelling guesses and style changes stay separate.
+- Nib reuses local findings as you move through unchanged browser text. Matching requests share one pending model check. The popup updates when you pause or resume checks.
+- The checker preserves more handles, hashtags, paths and file names. Browser rules accept more common phrases, chat abbreviations and British spellings.
+- A slow server response can no longer override a newer model choice. Setup and Settings previews use sample settings.
+
 ## 0.3.1
 
 - An explicit tweet rewrite asks for another way to express the same idea. Nib retries once if the model only repeats the draft or changes punctuation or contractions.

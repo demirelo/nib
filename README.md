@@ -28,9 +28,13 @@ You need an Apple silicon Mac with macOS 26 or later.
 2. Drag **Nib** to the **Applications** folder and open it.
 3. macOS blocks the first launch, because Apple has not checked the app. Click **Done**, then follow the steps in the installer window: they open **Privacy & Security**, where you click **Open Anyway**.
 
-A setup guide then takes you through the rest: the Accessibility permission, the choice of model, and the browser extension.
+In **Get started**, click **✓ received** to correct the sample sentence. This works before you give Nib access to other apps.
 
-<img src="docs/setup-guide.png" width="420" alt="The setup guide with four steps: permission, model, browser, try it.">
+To get suggestions in Mac apps, click **Open Accessibility Settings…** and turn on **Nib**. The guide updates automatically. If Nib is missing, click **+** in Accessibility and select **Nib.app**. **Show Nib in Finder** shows you the right copy.
+
+You can start writing now. Nib uses Apple’s model when available. Spelling and basic grammar work without a model. **Browser** and **Model** are optional. To return, click the nib icon in the menu bar and choose **More → Setup Guide…**.
+
+<img src="docs/setup-guide.png" width="530" alt="Get started with a sample correction and a button to open Accessibility Settings.">
 
 To build from source instead, see [CONTRIBUTING.md](CONTRIBUTING.md). In short: `bash Source/install.sh`.
 
@@ -38,9 +42,10 @@ To build from source instead, see [CONTRIBUTING.md](CONTRIBUTING.md). In short: 
 
 A browser does not let an app add an extension, so one step is yours.
 
-1. In the setup guide, click **Add to Browser**. Nib opens the Extensions page of your browser and shows the folder **Nib Browser Extension** in Finder.
+1. In the setup guide, choose **Browser → Add to Browser**. Nib opens the Extensions page of your browser and shows the folder **Nib Browser Extension** in Finder.
 2. On the Extensions page, turn on **Developer mode**.
 3. Drag the folder onto the page.
+4. Open a website and click the Nib extension icon. The popup tells you if Nib can check that page.
 
 After an update of Nib, reload the extension on the Extensions page.
 
@@ -59,6 +64,8 @@ After an update of Nib, reload the extension on the Extensions page.
 In Mac apps, the suggestion button follows the sentence nearest the caret, even when the same sentence appears twice. **+N** shows how many other suggestions are in the field. **Apply All** counts and applies corrections only. Style suggestions stay optional. If you switch text fields or change the draft during Apply All, Nib stops.
 
 The Nib menu in the menu bar names the app in front and says what Nib sees there. Turn off **Check Text in This App** to pause Nib in one app.
+
+In the browser, click the suggestion to apply it. Click **+N** or press **Option–Shift–L** to review the list. In plain text fields, **Apply N fixes** groups corrections into one Undo step. Nib leaves style suggestions and spelling guesses for you to review. The button appears when the list shows all suggestions and at least two corrections qualify. In rich text, apply each fix separately to keep formatting.
 
 Terminals, code editors, password managers and remote desktop tools are never checked. Password fields are never checked.
 
@@ -90,13 +97,12 @@ The full policy is in [PRIVACY.md](PRIVACY.md).
 
 ## Accuracy
 
-`bash Source/test.sh --eval` scores Nib on labelled sentences. Results on one Mac, for 16 sentences with errors and 12 correct sentences that were not used to tune the rules:
+`bash Source/test.sh --eval` scores Nib on labelled sentences. One run on a Mac gave these results on the `fresh` set of 15 sentences with errors and 15 correct sentences.
 
 | Mode | Exact fixes | False alarms |
 |---|---|---|
-| Without a model | 2 of 16 | 0 of 12 |
-| Apple's model | 13 of 16 | 0 of 12 |
-| `qwen3` through Ollama | 15 of 16 | 0 of 12 |
+| Without a model | 4 of 15 | 0 of 15 |
+| Apple's model | 12 of 15 | 0 of 15 |
 
 The sets are small, and model answers vary a little between runs. A correct sentence can still get a wrong suggestion. If you see one, please [report the sentence](https://github.com/demirelo/nib/issues).
 

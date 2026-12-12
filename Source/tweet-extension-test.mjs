@@ -244,6 +244,28 @@ try {
   await request(10);
   await respond({ status: "no-change" });
   await until(async () => (await overlay()).status.includes("Your draft is unchanged"), "feedback after closing the dialog");
+
+  // A reply box at the bottom leaves room only above it. Test real clicks, since a visible
+  // suggestion can still be covered by the rewrite button in the same row.
+  await page.goto("https://x.com/home");
+  const reply = "I recieved teh report from Anna yesterday.";
+  await page.locator("#post").evaluate((field, text) => {
+    field.style.cssText = "position:fixed;bottom:0;left:40px;width:600px;height:120px;margin:0";
+    field.textContent = text;
+    field.focus();
+    getSelection().collapse(field.firstChild, text.length);
+  }, reply);
+  await at(offer);
+  await click("+1");
+  assert.ok((await buttons()).Close, "+1 opens the list above a bottom-anchored composer");
+  assert.equal((await requests()).length, 10, "+1 must not start a tweet rewrite");
+  await click("Close");
+  await request(11, reply);
+  await respond({ status: "no-change" });
+  await until(async () => (await overlay()).status.includes("Your draft is unchanged"), "rewrite at the bottom");
+  await click("Cancel");
+  await click("✓received");
+  assert.equal(await page.locator("#post").innerText(), reply.replace("recieved", "received"));
   console.log("X composer detection, accept, cancel, undo, stale drafts and exclusions passed.");
 } finally {
   await context?.close();

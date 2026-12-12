@@ -31,6 +31,28 @@ expect(fixes("See https://exmaple.com/recieve now.").length === 0, "links are pr
 expect(fixes("Mail recieve@exmaple.com now.").length === 0, "emails are protected");
 expect(fixes("Run `recieve` now.").length === 0, "inline code is protected");
 expect(fixes("The the cat sat.").join() === "The the>The", "repeated word");
+expect(fixes("I recieved #teh from @adress.").join() === "recieved>received", "fix only the prose beside a hashtag and a handle");
+expect(fixes("I recieved teh file from /tmp/teh and saved it as teh.txt.").join() === "recieved>received,teh>the",
+  "keep file names and paths intact while fixing the surrounding prose");
+expect(fixes("I should of saved #teh at /tmp/teh in a update.").join() === "should of>should have,a>an",
+  "fix grammar around protected words");
+// Check the other side of each guard. A real error must still get the same small edit.
+for (const [text, fix] of [
+  ["I think they is late.", "they is>they are"],
+  ["Yesterday we was happy.", "we was>we were"],
+  ["Every week she have ten meetings.", "she have>she has"],
+  ["He says she are late.", "she are>she is"],
+  ["Tell me if she have time.", "she have>she has"],
+  ["They said he don’t know.", "he don’t>he doesn’t"],
+  ["I are happy.", "I are>I am"],
+  ["Anna said, “He are late.”", "He are>He is"],
+  ["The day ended. We has more time.", "We has>We have"],
+  ["I know that she had wrote it.", "had wrote>had written"],
+  ["He has saw the report.", "has saw>has seen"],
+  ["This is is an error.", "is is>is"],
+  ["A update is ready.", "A>An"],
+  ["We can meet at 3 pm.\nShe have time.", "She have>She has"]
+]) expect(fixes(text).join() === fix, "check the clause: " + text);
 expect(nibCheck("I recieved it.", true, new Set(["spell:recieved"]), new Set()).length === 0, "ignored key");
 expect(nibCheck("I use zkfoo daily.", true, new Set(), new Set(["zkfoo"])).length === 0, "personal dictionary");
 
@@ -71,9 +93,12 @@ const labelled = fs.readFileSync(path.join(__dirname, "eval-cases.tsv"), "utf8")
   .filter(line => line && !line.startsWith("#")).map(line => line.split("\t"));
 // The older sets hold a few German sentences too.
 const german = /[äöüß]|\b(?:Wir|Lass|Ich|Das|Der)\b/;
-for (const [set, text] of labelled) {
+for (const [set, text, target] of labelled) {
   const expected = set === "other" || german.test(text) ? "other" : "en";
   expect(nibLanguage(text) === expected, "language " + expected + ": " + text);
+  if (set === "reported" && text === target) {
+    expect(nibCheck(text, false, new Set(), new Set()).length === 0, "no false alarm: " + text);
+  }
 }
 
 // From a review: English text with typos, names or accents lost every check, because it counted as another language.

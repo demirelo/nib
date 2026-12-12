@@ -14,7 +14,7 @@ else
 
   xcrun swiftc -O -target arm64-apple-macosx26.0 \
     "$source_dir/ProofEngine.swift" "$source_dir/Proofreader.swift" "$source_dir/Overlay.swift" "$source_dir/LiveIssue.swift" \
-    "$source_dir/Settings.swift" "$source_dir/Welcome.swift" \
+    "$source_dir/Settings.swift" "$source_dir/Welcome.swift" "$source_dir/Updates.swift" "$source_dir/MenuStatus.swift" \
     "$source_dir/BrowserExtension.swift" "$source_dir/ElectronAccess.swift" "$source_dir/Tests.swift" \
     -o "$build_dir/NibTests"
   if [[ "${1:-}" == "--eval" ]]; then

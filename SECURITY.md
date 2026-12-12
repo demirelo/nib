@@ -31,6 +31,7 @@ Only the latest release gets security fixes.
 - Nib has the Accessibility permission. It can read and change text in other apps. Thus a bug in Nib is serious.
 - The extension has access to the text fields on all sites. A hostile page must not be able to use the extension to read another page, or to reach the helper.
 - Text in a draft or on a web page can be hostile. It can contain instructions for a language model. Such text must never make Nib insert text without the user's click. Nib shows a suggestion, and the user applies it. A guard drops model answers that rewrite the sentence.
-- Nib must not send text to another machine. The only network connection is to the optional model server on a loopback address. Nib refuses other addresses and refuses redirects.
+- Nib must not send writing to another machine. The optional model server must use a loopback address. Nib refuses redirects.
+- Only a manual update check may ask GitHub for release metadata. It uses a fixed URL and carries no user text. Nib offers the matching disk image from this repository only. The browser handles downloads. Nib never runs an installer or replaces itself.
 - The logs and the stored settings must never hold draft text.
-- The installer images are not notarized by Apple. Get them only from the Releases page of the repository, or build from source.
+- Apple has not notarized the installer images. Get them from **Check for Updates…** or this repository’s Releases page, or build from source.

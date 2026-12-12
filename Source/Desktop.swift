@@ -86,8 +86,9 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var permissionItem: NSMenuItem!
     private var modelItem: NSMenuItem!
     private var appItem: NSMenuItem!
-    private var appHeader: NSMenuItem!
-    private var statusLine: NSMenuItem!
+    private let appHeader = MenuHeader()
+    /// Reuse the last live check. Opening the menu must not read the field again.
+    var fieldStatus: (pid: pid_t, state: MenuStatus)?
     private var statsItem: NSMenuItem!
     private var appInstructionsItem: NSMenuItem!
     var detailLabel: NSTextField!
@@ -113,6 +114,7 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let overlay = Overlay()
     let editor = FloatingEditor()
     private let settings = SettingsWindow()
+    private let updates = UpdateWindow()
     private let welcome = WelcomeWindow()
     var underlines: Bool { preferences.object(forKey: "underlines") as? Bool ?? true }
     var autocomplete: Bool { preferences.bool(forKey: "autocomplete") }
@@ -207,21 +209,21 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem.button?.toolTip = "Nib"
         let menu = NSMenu()
         menu.delegate = self
-        // The top of the menu is about the app in front: its name, what Nib sees there, and the switch.
-        appHeader = NSMenuItem.sectionHeader(title: "Front app")
-        menu.addItem(appHeader)
-        statusLine = menu.addItem(withTitle: "", action: nil, keyEquivalent: "")
-        permissionItem = menu.addItem(withTitle: "Enable Accessibility…", action: #selector(askAccessibility), keyEquivalent: "")
-        appItem = menu.addItem(withTitle: "Check Text in This App", action: #selector(toggleApp(_:)), keyEquivalent: "")
+        let header = NSMenuItem(title: "Nib", action: nil, keyEquivalent: "")
+        header.view = appHeader
+        menu.addItem(header)
+        permissionItem = menu.addItem(withTitle: "Enable Accessibility…", action: #selector(askAccessibility), keyEquivalent: "").symbol("hand.raised")
+        appItem = menu.addItem(withTitle: "", action: #selector(toggleApp(_:)), keyEquivalent: "")
         menu.addItem(.separator())
-        let proofread = menu.addItem(withTitle: "Proofread Selection", action: #selector(proofreadSelection), keyEquivalent: "p")
+        let proofread = menu.addItem(withTitle: "Proofread Selection", action: #selector(proofreadSelection), keyEquivalent: "p").symbol("text.badge.checkmark")
         proofread.keyEquivalentModifierMask = [.control, .option]
-        let rewrite = menu.addItem(withTitle: "Rewrite Selection", action: nil, keyEquivalent: "")
+        let rewrite = menu.addItem(withTitle: "Rewrite Selection", action: nil, keyEquivalent: "").symbol("pencil.line")
         rewrite.submenu = rewriteMenu()
-        let open = menu.addItem(withTitle: "Open Editor", action: #selector(openEditor), keyEquivalent: "f")
+        let open = menu.addItem(withTitle: "Open Editor", action: #selector(openEditor), keyEquivalent: "f").symbol("square.and.pencil")
         open.keyEquivalentModifierMask = [.control, .option]
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",").symbol("gearshape")
+        updates.addItem(to: menu)
         // Everything that is used less often.
         let more = NSMenu()
         appInstructionsItem = more.addItem(withTitle: "Instructions for This App…", action: #selector(editAppInstructions(_:)), keyEquivalent: "")
@@ -233,8 +235,9 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
         more.addItem(.separator())
         modelItem = more.addItem(withTitle: "", action: nil, keyEquivalent: "")
         statsItem = more.addItem(withTitle: "", action: nil, keyEquivalent: "")
-        menu.addItem(withTitle: "More", action: nil, keyEquivalent: "").submenu = more
-        menu.addItem(withTitle: "Quit Nib", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q").target = NSApp
+        menu.addItem(withTitle: "More", action: nil, keyEquivalent: "").symbol("ellipsis.circle").submenu = more
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Quit Nib", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q").symbol("power").target = NSApp
         adopt(menu)
         statusItem.menu = menu
         installMainMenu()
@@ -354,48 +357,57 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
         refreshStatus()
         let today = todayStats()
         statsItem.title = "Today: \(today["applied"] ?? 0) applied · \(today["dismissed"] ?? 0) dismissed · \(today["shown"] ?? 0) shown"
-        let summary = diagnosis().summary
-        guard let app = NSWorkspace.shared.frontmostApplication, let id = app.bundleIdentifier,
-              id != Bundle.main.bundleIdentifier else {
-            appHeader.title = "Front app"
-            statusLine.title = summary
-            appInstructionsItem.title = "Instructions for This App…"
-            appInstructionsItem.representedObject = nil
-            appInstructionsItem.isEnabled = false
-            appItem.title = "Check Text in This App"
-            appItem.representedObject = nil
-            appItem.isEnabled = false
-            appItem.state = .off
-            return
-        }
-        let name = app.localizedName ?? id
-        // The header names the app, so the line below it does not repeat the name.
-        appHeader.title = "Front app: " + name
-        let short = summary.hasPrefix(name + ": ") ? String(summary.dropFirst(name.count + 2)) : summary
-        statusLine.title = short.prefix(1).uppercased() + short.dropFirst()
-        appItem.representedObject = id
-        appInstructionsItem.title = "Instructions for " + name + "…"
+        let front = NSWorkspace.shared.frontmostApplication
+        let app = front?.bundleIdentifier == Bundle.main.bundleIdentifier ? nil : front
+        let id = app?.bundleIdentifier
+        let name = app?.localizedName ?? "Nib"
+        let status = menuStatus(for: id, pid: app?.processIdentifier)
+        menu.items.first?.title = name
+        appHeader.show(name: name, icon: app?.icon, status: status)
+        permissionItem.isHidden = status != .permission
         appInstructionsItem.representedObject = id
-        appInstructionsItem.isEnabled = true
-        appInstructionsItem.state = appInstructions(for: app.processIdentifier) == nil ? .off : .on
-        if usesExtension(id) {
-            appItem.title = "Checked by the Browser Extension"
-            appItem.isEnabled = false
-            appItem.state = .off
-        } else if blocked(id) {
-            appItem.title = "Never Checked: Code, Passwords or Remote Screens"
-            appItem.isEnabled = false
-            appItem.state = .off
+        appInstructionsItem.isHidden = id == nil || status == .excluded
+        appInstructionsItem.title = "Instructions for " + (name.count <= 24 ? name : "This App") + "…"
+        appInstructionsItem.state = app.flatMap { appInstructions(for: $0.processIdentifier) } == nil ? .off : .on
+
+        appItem.representedObject = nil
+        appItem.isHidden = false
+        if status == .browser {
+            appItem.title = "Set Up Browser Extension…"
+            appItem.action = #selector(openBrowserSetup)
+            appItem.symbol("globe")
+        } else if let id, let title = status.toggleTitle(for: name) {
+            appItem.title = title
+            appItem.representedObject = id
+            appItem.action = #selector(toggleApp(_:))
+            appItem.symbol(status == .paused || status == .notEnabled ? "play.circle" : "pause.circle")
         } else {
-            appItem.title = "Check Text in This App"
-            appItem.isEnabled = true
-            appItem.state = allowed(id) ? .on : .off
+            appItem.isHidden = true
         }
     }
 
+    private func menuStatus(for id: String?, pid: pid_t?) -> MenuStatus {
+        if let id {
+            if usesExtension(id) { return .browser }
+            if blocked(id) { return .excluded }
+        }
+        guard AXIsProcessTrusted() else { return .permission }
+        guard let id, let pid else { return .noApp }
+        guard enabled else { return .disabled }
+        if pauseOnBattery && onBattery { return .battery }
+        if pausedApps.contains(id) { return .paused }
+        guard allowed(id) else { return .notEnabled }
+        if IsSecureEventInputEnabled() { return .privateField }
+        guard let fieldStatus, fieldStatus.pid == pid else { return .idle }
+        if fieldStatus.state == .checking, lastField?.pid == pid, !issues.isEmpty {
+            return .suggestions(issues.count)
+        }
+        return fieldStatus.state
+    }
+
+    @objc private func openBrowserSetup() { welcome.openBrowser() }
+
     private func refreshStatus() {
-        let trusted = AXIsProcessTrusted()
-        permissionItem.isHidden = trusted
         modelItem.title = ProofEngine.modelAvailable ? "Model: " + ProofEngine.modelName : "Apple Intelligence unavailable · spelling and basic checks"
     }
 

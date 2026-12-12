@@ -19,7 +19,8 @@ extension Desktop {
             if NSWorkspace.shared.frontmostApplication?.processIdentifier == manualPid { return }
             clearManual()
         }
-        guard let field = readField() else {
+        fieldStatus = nil
+        guard let field = readField(report: { self.fieldStatus = ($0, $1) }) else {
             if lastField != nil || shown != nil || !issues.isEmpty || completion != nil { clear() }
             return
         }

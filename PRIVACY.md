@@ -4,7 +4,8 @@ This policy covers the Nib app for macOS and the Nib browser extension. Nib chec
 
 ## Summary
 
-- Nib sends nothing to other machines.
+- Nib checks your writing on your device.
+- Nib contacts GitHub only when you ask it to check for updates.
 - Nib has no account, no telemetry, no advertising and no cloud service.
 - Nib does not save the text that you write.
 
@@ -16,7 +17,9 @@ The setup guide uses a built-in example. You can try the correction before you a
 
 - Password fields, and every field while macOS secure input is active.
 - Terminals, code editors, password managers and remote desktop tools. The commands for proofread, rewrite, read aloud and the editor also do nothing there.
-- Apps in which you turned off **Check Text in This App**.
+- Apps where you paused live checks. You can still ask Nib to check selected text in those apps.
+
+The menu shows the active app and a short status from the latest live check. Opening the menu does not read the field again or save a report. Choose **More → Diagnose Front App…** for the detailed report.
 
 **The browser extension** has access to the text fields on all sites and in all frames. It loads its word list only when you click into a text field. It does not read these:
 
@@ -43,7 +46,13 @@ When an app needs paste to apply a fix, Nib uses the clipboard for a moment. The
 
 You can tell Nib to use a model server such as Ollama or LM Studio. The server must be on this Mac. Nib accepts only a loopback address (`127.0.0.1`, `localhost` or `::1`). Nib refuses other addresses and refuses redirects. The server gets the sentences that Nib checks. What the server does with them is the responsibility of that software.
 
-This is the only network connection that Nib makes. Without a server, Nib makes none.
+## Manual update checks
+
+The Mac app asks GitHub for the latest public Nib release when you choose **Check for Updates…** or click **Try Again** in the update window. Opening the menu does not start a check. Nib never checks in the background.
+
+The app sends a fixed request to `https://api.github.com/repos/demirelo/nib/releases/latest`. GitHub receives your IP address and standard request headers. The request identifies Nib as the client. It contains no drafts, settings, installed version, cookies or account credentials. Nib compares versions on your Mac and does not save the result to disk.
+
+If you click **Download** or **Releases**, Nib opens the official GitHub link in your browser. Your browser handles that request and any download.
 
 ## What Nib stores, and where
 
@@ -59,7 +68,7 @@ The browser troubleshooting log is off by default. A switch in the extension pop
 
 ## What leaves the device
 
-Nothing. Nib does not collect, sell or share data. The author gets no data from your use of Nib.
+Nib sends no writing to the developer. Google receives the document request when you click **Check document**. GitHub receives the release request when you check for updates. Nib collects no analytics.
 
 If you report a problem, you decide what you put in the report.
 

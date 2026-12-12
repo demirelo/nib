@@ -27,6 +27,7 @@ struct Tests {
         liveIssues()
         correctionCarets()
         setupGuide()
+        menuStatus()
         await updateChecks()
         await modelChoiceOrder()
         logic()
@@ -152,6 +153,31 @@ struct Tests {
         expect(!WelcomeWindow.addedText(browser: "Chrome").contains("Connected"),
                "opening the Extensions page does not confirm installation")
         expect(WelcomeWindow.addedText(browser: nil).contains("Open a supported browser"), "missing browser recovery")
+    }
+
+    static func menuStatus() {
+        let header = MenuHeader()
+        let states: [MenuStatus] = [.idle, .ready, .checking, .suggestions(1), .suggestions(3), .selection,
+                                    .limited, .privateField, .paused, .disabled, .battery, .excluded,
+                                    .browser, .permission, .noApp, .notEnabled]
+        for state in states {
+            header.show(name: "ChatGPT", icon: nil, status: state)
+            let label = header.accessibilityLabel() ?? ""
+            expect(label.contains("ChatGPT") && label.contains(state.detail) && !label.contains("AX"),
+                   "the menu gives a readable status for " + state.detail)
+            expect(header.subviews.compactMap { $0 as? NSTextField }.allSatisfy {
+                $0.intrinsicContentSize.width <= $0.frame.width && header.bounds.contains($0.frame)
+            }, "the status fits in the menu: " + state.detail)
+        }
+        expect(MenuStatus.idle.detail.contains("text field"), "a web area gives a useful next step")
+        expect(MenuStatus.suggestions(1).detail == "1 suggestion" && MenuStatus.suggestions(2).detail == "2 suggestions",
+               "suggestion counts use the right plural")
+        expect(MenuStatus.paused.toggleTitle(for: "ChatGPT") == "Resume in ChatGPT" &&
+               MenuStatus.idle.toggleTitle(for: "ChatGPT") == "Pause in ChatGPT", "the toggle identifies its target")
+        expect(MenuStatus.excluded.toggleTitle(for: "Terminal") == nil &&
+               MenuStatus.browser.toggleTitle(for: "Chrome") == nil, "never offer desktop checks in excluded apps or browsers")
+        expect(MenuStatus.idle.toggleTitle(for: String(repeating: "A", count: 90))!.count < 40,
+               "a long app name does not widen the menu")
     }
 
     /// Use the real menu and a fake release. This test neither contacts GitHub nor opens a browser.

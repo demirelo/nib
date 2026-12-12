@@ -92,7 +92,7 @@ final class UpdateWindow: NSObject, NSWindowDelegate {
     }
 
     func addItem(to menu: NSMenu) {
-        menu.addItem(withTitle: "Check for Updates…", action: #selector(show), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "Check for Updates…", action: #selector(show), keyEquivalent: "").symbol("arrow.down.circle").target = self
     }
 
     @objc private func show() {

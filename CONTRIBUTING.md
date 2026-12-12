@@ -68,6 +68,7 @@ Files can move. Check the folders if this list does not match.
 | `Settings.swift` | The settings window. |
 | `Welcome.swift` | The setup guide with an offline example, Accessibility, optional browser setup and model choice. |
 | `Updates.swift` | The manual update window. It compares stable versions and offers the matching GitHub disk image. |
+| `MenuStatus.swift` | The active app header, short status messages and per-app actions in the menu bar. |
 | `BrowserExtension.swift` | Keeps the user's copy of the extension in a normal folder, the same as the copy in the app. |
 | `ElectronAccess.swift` | Decides when an Electron app, such as Signal, needs the second Accessibility switch. |
 | `Icon.swift` | The drawing of the Nib mark, for the app, the menu bar and the extension. |

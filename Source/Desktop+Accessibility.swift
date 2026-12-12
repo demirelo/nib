@@ -130,7 +130,8 @@ extension Desktop {
     }
 
     /// Check the expected target before reading text. A selection may be nonempty during Apply.
-    func liveEditor(matching target: AXUIElement?, pid: pid_t?) -> (pid: pid_t, element: AXUIElement)? {
+    func liveEditor(matching target: AXUIElement?, pid: pid_t?,
+                    report: ((pid_t, MenuStatus) -> Void)? = nil) -> (pid: pid_t, element: AXUIElement)? {
         // Secure input is on while a password prompt has focus anywhere on the Mac.
         guard enabled, AXIsProcessTrusted(), !IsSecureEventInputEnabled(), !(pauseOnBattery && onBattery),
               let application = NSWorkspace.shared.frontmostApplication,
@@ -139,17 +140,26 @@ extension Desktop {
               let element = focusedElement(of: application.processIdentifier),
               target.map({ CFEqual($0, element) }) ?? true else { return nil }
         let role = readAttribute(element, kAXRoleAttribute as CFString) as? String
-        guard ["AXTextArea", "AXTextField", "AXComboBox", "AXSearchField"].contains(role ?? ""),
-              settable(element, axRange), !isPrivate(element) else { return nil }
+        guard ["AXTextArea", "AXTextField", "AXComboBox", "AXSearchField"].contains(role ?? "") else { return nil }
+        guard settable(element, axRange) else { report?(application.processIdentifier, .limited); return nil }
+        guard !isPrivate(element) else { report?(application.processIdentifier, .privateField); return nil }
         return (application.processIdentifier, element)
     }
 
-    func readField(matching target: AXUIElement? = nil, pid: pid_t? = nil, allowSelection: Bool = false) -> Field? {
-        guard let (pid, element) = liveEditor(matching: target, pid: pid) else { return nil }
-        guard let selection = selectedRange(element), allowSelection || selection.length == 0,
-              let text = readAttribute(element, axValue) as? String, !text.isEmpty, text.utf16.count <= 30_000,
+    func readField(matching target: AXUIElement? = nil, pid: pid_t? = nil, allowSelection: Bool = false,
+                   report: ((pid_t, MenuStatus) -> Void)? = nil) -> Field? {
+        guard let (pid, element) = liveEditor(matching: target, pid: pid, report: report) else { return nil }
+        guard let selection = selectedRange(element) else { report?(pid, .limited); return nil }
+        guard allowSelection || selection.length == 0 else { report?(pid, .selection); return nil }
+        guard let text = readAttribute(element, axValue) as? String else { report?(pid, .limited); return nil }
+        guard !text.isEmpty else { report?(pid, .ready); return nil }
+        guard text.utf16.count <= 30_000,
               selection.location >= 0, selection.location <= text.utf16.count,
-              selection.length >= 0, selection.length <= text.utf16.count - selection.location else { return nil }
+              selection.length >= 0, selection.length <= text.utf16.count - selection.location else {
+            report?(pid, .limited)
+            return nil
+        }
+        report?(pid, .checking)
         return Field(pid: pid, element: element, text: text, caret: selection.location)
     }
 

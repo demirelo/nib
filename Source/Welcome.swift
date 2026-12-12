@@ -113,6 +113,11 @@ final class WelcomeWindow: NSObject, NSWindowDelegate {
         window?.makeKeyAndOrderFront(nil)
     }
 
+    func openBrowser() {
+        open()
+        display(.browser)
+    }
+
     /// Render all paths with fixed examples, independent of this Mac's settings and permissions.
     func render() -> [(name: String, png: Data)] {
         if window == nil { build() }

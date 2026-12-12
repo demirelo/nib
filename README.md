@@ -15,6 +15,7 @@ Type a sentence and pause. Click a suggestion to apply it. In Mac apps, you can 
 ## New in 0.4
 
 - **Check for updates on demand.** Starting with 0.4.1, click the nib icon in the menu bar and choose **Check for Updates…**. Nib contacts GitHub only when you ask.
+- **See what Nib is doing.** The menu shows the active app, its status and a suggestion count when fixes are available. Pause or resume checks for just that app.
 - **Try a correction immediately.** The setup guide lets you fix a sample sentence before you grant access to other apps. Browser and model setup are optional.
 - **Keep your place.** Nib keeps the cursor with your text after a correction. In the browser, moving through an unchanged draft skips repeat checks.
 - **Fix several errors at once.** In a plain browser text field, click **+N** to review suggestions. Choose **Apply N fixes** to apply the corrections. Press **Command–Z** once to undo them.
@@ -82,7 +83,9 @@ Click the nib icon in the menu bar and choose **Check for Updates…**. Nib comp
 
 In Mac apps, the suggestion button follows the sentence nearest the caret, even when the same sentence appears twice. **+N** shows how many other suggestions are in the field. **Apply All** counts and applies corrections only. Style suggestions stay optional. If you switch text fields or change the draft during Apply All, Nib stops.
 
-The Nib menu in the menu bar names the app in front and says what Nib sees there. Turn off **Check Text in This App** to pause Nib in one app.
+Click the nib icon in the menu bar to see the active app and the status of its checks. For example, choose **Pause in Notes** to stop live suggestions in Notes. Choose **Resume in Notes** to bring them back. You can still proofread selected text while live checks are paused.
+
+If Nib cannot detect a text field, click in the field or choose **Open Editor**. For technical details, choose **More → Diagnose Front App…**. In supported browsers, **Set Up Browser Extension…** opens the browser guide.
 
 Terminals, code editors, password managers and remote desktop tools are never checked. Password fields are never checked.
 

@@ -17,7 +17,9 @@ The setup guide uses a built-in example. You can try the correction before you a
 
 - Password fields, and every field while macOS secure input is active.
 - Terminals, code editors, password managers and remote desktop tools. The commands for proofread, rewrite, read aloud and the editor also do nothing there.
-- Apps in which you turned off **Check Text in This App**.
+- Apps where you paused live checks. You can still ask Nib to check selected text in those apps.
+
+The menu shows the active app and a short status from the latest live check. Opening the menu does not read the field again or save a report. Choose **More → Diagnose Front App…** for the detailed report.
 
 **The browser extension** has access to the text fields on all sites and in all frames. It loads its word list only when you click into a text field. It does not read these:
 

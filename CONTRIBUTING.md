@@ -25,6 +25,7 @@ The browser tests need only Node. They also run on Linux.
 | `bash Source/install.sh [folder]` | Builds, tests, installs `Nib.app` into the folder and opens it. The default folder is the repository folder. It stops at the first failure. It quits a running Nib first. |
 | `bash Source/make-icons.sh` | Draws all icons again from `Source/Icon.swift`. It writes `Browser/icons/nib-*.png` and `Source/AppIcon.icns`. Commit both. |
 | `bash Source/make-dmg.sh` | Builds, tests and makes `Source/Build/Nib-<version>.dmg`. |
+| `bash Source/test-installer.sh` | Checks both layouts, the shortcut and the signing requirement without submitting anything to Apple. |
 | `open -g nib://diagnose` | Tells the running app to save the diagnosis to `~/Library/Logs/Nib-diagnosis.txt`. The file holds no text. |
 | `Source/Build/Nib.app/Contents/MacOS/Nib --render <folder>` | Writes pictures of the windows and the suggestion button into the folder, then quits. Use it to check the layout. |
 
@@ -33,6 +34,12 @@ Signing: `build.sh` signs ad hoc by default. `install.sh` uses the first *Apple 
 To score a local model server, set `NIB_SERVER` and `NIB_MODEL` before `bash Source/test.sh --eval`.
 
 CI runs the logic tests and the browser tests. CI does not run `--eval`, because the model is not available there.
+
+### Build a notarized installer
+
+The public 0.4.2 workflow signs ad hoc. To submit a distribution build to Apple, install a **Developer ID Application** identity with its private key. Save a Keychain profile with `xcrun notarytool store-credentials`. Follow [Apple’s notarization guide](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow).
+
+Set `NIB_NOTARY_PROFILE` to that profile name when you run `bash Source/make-dmg.sh`. The script selects a Developer ID Application identity. If you have several, set `NIB_SIGN` to the full name of the intended identity. The script signs the disk image, submits it to Apple, waits for acceptance, staples the ticket and checks the result. Only then does it replace the previous installer. A notarized build omits the first-launch help and shortcut.
 
 ## Rules
 
@@ -82,6 +89,7 @@ Files can move. Check the folders if this list does not match.
 | `Info.plist` | The app's property list: version, bundle id, URL scheme. |
 | `AppIcon.icns` | The app icon. `make-icons.sh` makes it. |
 | `build.sh`, `test.sh`, `install.sh`, `make-icons.sh`, `make-dmg.sh` | The scripts in the table above. |
+| `Installer.swift`, `test-installer.sh` | The disk image artwork, System Settings shortcut and packaging checks. |
 | `Build/` | Build output. Git ignores it. |
 
 ### `Browser/` (the extension)

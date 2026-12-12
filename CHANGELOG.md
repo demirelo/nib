@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.2
+
+- The installer shows one drag instruction. A shorter help section has a Privacy & Security shortcut with the System Settings icon.
+- Release builds can now request Apple notarization with a Developer ID certificate and a Keychain profile. The public 0.4.2 download still uses ad hoc signing.
+
 ## 0.4.1
 
 - See the active app, checking status and suggestion count in the menu bar dropdown. Pause or resume checks in one app. Open the browser setup guide directly from a supported browser.

@@ -37,3 +37,5 @@ jobs:
       # so do not add --eval here: the scoring run asks the model.
       - name: Logic tests
         run: bash Source/test.sh
+      - name: Check installer layouts and signing requirements
+        run: bash Source/test-installer.sh

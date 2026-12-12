@@ -4,7 +4,7 @@
 
 **Nib checks grammar and spelling on your Mac.** It works in Mac apps and Chromium browsers. No account, cloud service or subscription required.
 
-[**Download Nib 0.4.1 for Mac**](https://github.com/demirelo/nib/releases/download/v0.4.1/Nib-0.4.1.dmg) · [Install](#install) · [Update](#update) · [Release notes](https://github.com/demirelo/nib/releases/tag/v0.4.1)
+[**Download Nib 0.4.2 for Mac**](https://github.com/demirelo/nib/releases/download/v0.4.2/Nib-0.4.2.dmg) · [Install](#install) · [Update](#update) · [Release notes](https://github.com/demirelo/nib/releases/tag/v0.4.2)
 
 Requires an Apple silicon Mac with macOS 26 or later.
 
@@ -30,9 +30,9 @@ Type a sentence and pause. Click a suggestion to apply it. In Mac apps, you can 
 
 ## Install
 
-1. Download and open [Nib-0.4.1.dmg](https://github.com/demirelo/nib/releases/download/v0.4.1/Nib-0.4.1.dmg).
-2. Drag **Nib** to **Applications**. Open Nib from **Applications**.
-3. Apple has not notarized this build. If macOS blocks the first launch, click **Done**. Follow the instructions in the installer window to open **Privacy & Security** and click **Open Anyway**.
+Open [Nib-0.4.2.dmg](https://github.com/demirelo/nib/releases/download/v0.4.2/Nib-0.4.2.dmg). Drag **Nib** to **Applications**, then open it from there.
+
+**Having trouble opening Nib?** Apple has not notarized this build. If macOS says it cannot verify Nib, click **Done**. If you trust the download, double-click **Privacy & Security** in the installer and click **Open Anyway** next to Nib. See [Apple’s first-launch guidance](https://support.apple.com/en-us/102445).
 
 ### Try your first correction
 
@@ -111,7 +111,9 @@ Google Docs draws its text as a picture, so Nib cannot check there while you typ
 
 ## Choose a model (optional)
 
-The default setting uses Apple’s on-device model when available. For a different model, start Ollama or LM Studio on your Mac and load a model. For example, with [Ollama](https://ollama.com) installed, run `ollama pull qwen3`. Open **More → Setup Guide… → Model**, choose **Ollama or LM Studio on this Mac** and select the model.
+Start with Apple’s on-device model for everyday checks. You do not need to download a separate model. Spelling and basic grammar also work without one.
+
+To try another model, start Ollama or LM Studio and load a model that runs on your Mac. For example, with [Ollama](https://ollama.com) installed, run `ollama pull qwen3`. Open **More → Setup Guide… → Model**, choose **Ollama or LM Studio on this Mac** and select the model. If you already run [Qwen 4](https://ollama.com/library/qwen4) locally, you can select it there too. Check its disk and memory requirements first. Avoid cloud models if you want your writing to stay on your Mac.
 
 ## Privacy
 
@@ -132,6 +134,7 @@ The full policy is in [PRIVACY.md](PRIVACY.md).
 |---|---|---|
 | Without a model | 4 of 15 | 0 of 15 |
 | Apple's model | 12 of 15 | 0 of 15 |
+| Qwen 3 (8B) through Ollama | 13 of 15 | 0 of 15 |
 
 The sets are small, and model answers vary a little between runs. A correct sentence can still get a wrong suggestion. If you see one, please [report the sentence](https://github.com/demirelo/nib/issues).
 

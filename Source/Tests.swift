@@ -479,6 +479,25 @@ struct Tests {
                == "I should have saved #teh at /tmp/teh in an update.", "rules keep offsets after a change of length")
         expect(ProofEngine.fallback("They have saw the dog.") == "They have seen the dog.", "rule still fixes a past participle")
         expect(ProofEngine.fallback("This is fine.") == nil, "rule: clean text")
+        let possessive = "Let's test this models capabilities"
+        let corrected = "Let's test this model's capabilities"
+        expect(Proofreader.local(possessive, caret: possessive.utf16.count) == corrected, "possessive while typing, without a final period")
+        expect(ProofEngine.acceptable(corrected, for: possessive), "allow the same correction from the model")
+        expect(ProofEngine.fallback("Let's test these models capabilities") == "Let's test these models' capabilities",
+               "put the apostrophe after a plural owner")
+        expect(ProofEngine.fallback("Let’s test this models capabilities.") == "Let’s test this model’s capabilities.",
+               "match the writer's curly apostrophe")
+        expect(ProofEngine.fallback("Check this new systems performance.") == "Check this new system's performance.",
+               "the owner can have a modifier")
+        expect(ProofEngine.fallback("TEST THIS MODELS ACCURACY") == "TEST THIS MODEL'S ACCURACY", "keep capitals")
+        expect(ProofEngine.fallback("\"Let's test this models capabilities\"") == "\"Let's test this model's capabilities\"", "quoted draft")
+        expect(ProofEngine.fallback("Let's see what this models capabilities are.") == "Let's see what this model's capabilities are.",
+               "the property can be the subject of a following verb")
+        expect(ProofEngine.fallback("Test this models accuracy and check these tools capabilities.")
+            == "Test this model's accuracy and check these tools' capabilities.", "two owners in one sentence")
+        ProofEngine.config = ProofConfig(dictionary: ["models"])
+        expect(Proofreader.local(possessive) == nil, "leave the owner's spelling alone when the dictionary protects it")
+        ProofEngine.config = ProofConfig()
 
         // Spelling
         expect(ProofEngine.distance("recieve", "receive") == 1, "swap counts once")
@@ -588,6 +607,11 @@ struct Tests {
             "They have saw teeth.", "They have saw-marks.", "Please keep #the the same.",
             "I recieved a message from @adress.", "I recieved https://example.com/teh.",
             "I recieved `teh` in the reply.",
+            "This models capabilities accurately.", "A test that models performance.", "I think this models speed well.",
+            "Let's test these models.", "Let's test this model's capabilities.", "Compare the models’ capabilities.",
+            "Let's test these models' capabilities.", "Check these models work.", "Check these models speed up the task.",
+            "Review this systems performance report.", "Check these systems reliability metrics.",
+            "Check this models.txt file.", "Test this #models performance.", "Test this models capability.txt.",
         ]
         for sentence in clean {
             expect(ProofEngine.fallback(sentence) == nil, "rule stays silent: \(sentence) => \(ProofEngine.fallback(sentence) ?? "")")

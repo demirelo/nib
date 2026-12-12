@@ -112,6 +112,7 @@ reported	Please open /tmp/teh and C:\teh now.	Please open /tmp/teh and C:\teh no
 reported	Please open teh.txt and read archive.tar.teh today.	Please open teh.txt and read archive.tar.teh today.
 reported	I recieved teh file from /tmp/teh and saved it as teh.txt.	I received the file from /tmp/teh and saved it as teh.txt.
 reported	I should of saved #teh at /tmp/teh in a update.	I should have saved #teh at /tmp/teh in an update.
+reported	Let's test this models capabilities	Let's test this model's capabilities
 # 'context' rows have a fourth column: the sentence before the draft.
 context	I buy some milk there.	I bought some milk there.	Yesterday I went to the shop.
 context	Katarzina said yes.	Katarzyna said yes.	I talked to Katarzyna today.

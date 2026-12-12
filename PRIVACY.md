@@ -4,7 +4,7 @@ This policy covers the Nib app for macOS and the Nib browser extension. Nib chec
 
 ## Summary
 
-- Nib checks your writing on your device.
+- Nib checks your writing on your device. The Mac app and browser extension check for missing possessive apostrophes locally, even when no model is available.
 - Nib contacts GitHub only when you ask it to check for updates.
 - Nib has no account, no telemetry, no advertising and no cloud service.
 - Nib does not save the text that you write.

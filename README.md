@@ -4,7 +4,7 @@
 
 **Nib checks grammar and spelling on your Mac.** It works in Mac apps and Chromium browsers. No account, cloud service or subscription required.
 
-[**Download Nib 0.4.2 for Mac**](https://github.com/demirelo/nib/releases/download/v0.4.2/Nib-0.4.2.dmg) · [Install](#install) · [Update](#update) · [Release notes](https://github.com/demirelo/nib/releases/tag/v0.4.2)
+[**Download Nib 0.4.3 for Mac**](https://github.com/demirelo/nib/releases/download/v0.4.3/Nib-0.4.3.dmg) · [Install](#install) · [Update](#update) · [Release notes](https://github.com/demirelo/nib/releases/tag/v0.4.3)
 
 Requires an Apple silicon Mac with macOS 26 or later.
 
@@ -14,6 +14,7 @@ Type a sentence and pause. Click a suggestion to apply it. In Mac apps, you can 
 
 ## New in 0.4
 
+- **Catch missing apostrophes.** Nib checks common English possessives as you type, even without a model. It suggests “test this model’s capabilities” for one model and “test these models’ capabilities” for several.
 - **Check for updates on demand.** Starting with 0.4.1, click the nib icon in the menu bar and choose **Check for Updates…**. Nib contacts GitHub only when you ask.
 - **See what Nib is doing.** The menu shows the active app, its status and a suggestion count when fixes are available. Pause or resume checks for just that app.
 - **Try a correction immediately.** The setup guide lets you fix a sample sentence before you grant access to other apps. Browser and model setup are optional.
@@ -30,7 +31,7 @@ Type a sentence and pause. Click a suggestion to apply it. In Mac apps, you can 
 
 ## Install
 
-Open [Nib-0.4.2.dmg](https://github.com/demirelo/nib/releases/download/v0.4.2/Nib-0.4.2.dmg). Drag **Nib** to **Applications**, then open it from there.
+Open [Nib-0.4.3.dmg](https://github.com/demirelo/nib/releases/download/v0.4.3/Nib-0.4.3.dmg). Drag **Nib** to **Applications**, then open it from there.
 
 **Having trouble opening Nib?** Apple has not notarized this build. If macOS says it cannot verify Nib, click **Done**. If you trust the download, double-click **Privacy & Security** in the installer and click **Open Anyway** next to Nib. See [Apple’s first-launch guidance](https://support.apple.com/en-us/102445).
 

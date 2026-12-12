@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.3
+
+- The Mac app and browser extension catch missing apostrophes in phrases such as “test this model’s capabilities” and “test these models’ capabilities”. You can accept the fix before you finish the sentence. The check works without a model.
+
 ## 0.4.2
 
 - The installer shows one drag instruction. A shorter help section has a Privacy & Security shortcut with the System Settings icon.

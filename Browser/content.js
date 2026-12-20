@@ -10,6 +10,7 @@
     target?.addEventListener(type, handler, { capture, signal: life.signal });
   globalThis.nibStop = () => {
     life.abort();
+    localDraft = null;
     // Timers and observers of the old copy must not draw again after it stopped.
     clearTimeout(timer);
     clearTimeout(modelTimer);
@@ -58,6 +59,8 @@
   let settings = null;
   let active = null;
   let snapshot = null;
+  // Keep only local findings across the typing delay. The clickable snapshot must expire immediately.
+  let localDraft = null;
   let issues = [];
   let timer = 0;
   let frame = 0;
@@ -248,7 +251,7 @@
     try {
       chrome.runtime.sendMessage({ type: "nib:engine" }).then(answer => {
         if (life.signal.aborted) return;
-        engine = answer?.ok === true && typeof globalThis.nibCheck === "function" &&
+        engine = answer?.ok === true && typeof globalThis.nibCheckDraft === "function" &&
           typeof globalThis.nibSentences === "function" && typeof globalThis.nibSentence === "function";
         if (engine && active) update();
         else if (!engine) engineAsked = Date.now() - 4000;
@@ -415,14 +418,23 @@
       .chip{display:flex;align-items:center;gap:6px;max-width:min(380px,calc(100vw - 12px));min-height:30px;padding:4px 9px;border:1px solid #e5f0e9;background:#215945;color:#fff;border-radius:8px;font-size:12px;font-weight:700;box-shadow:0 2px 8px #142e2540;cursor:pointer}
       .chip-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
       .chip-check{font-size:14px;flex:none}
-      .panel{width:min(320px,calc(100vw - 12px));max-height:min(425px,calc(100vh - 12px));overflow:auto;overscroll-behavior:contain;background:#fbfdfb;border:1px solid #ccdcd1;border-radius:12px;box-shadow:0 6px 28px #152e2840;padding:9px}
+      .panel{display:flex;flex-direction:column;width:min(360px,calc(100vw - 12px));max-height:min(475px,calc(100vh - 12px));overflow:auto;overscroll-behavior:contain;background:#fbfdfb;border:1px solid #ccdcd1;border-radius:12px;box-shadow:0 6px 28px #152e2840;padding:9px}
       .head{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:1px 3px 5px}.head strong{font-size:15px}.notice{margin:2px 3px 6px;color:#4d6458;font-size:12px}
-      .card{padding:8px;margin:5px 0;background:#fff;border:1px solid #deebe1;border-radius:8px;overflow-wrap:anywhere}
-      .kind{font-size:11px;font-weight:750;color:#466558}.message{margin:4px 0;color:#263e32}.fragment{margin:2px 0 7px;color:#586b62}
+      .pages{display:flex;align-items:center;justify-content:space-between;border-top:1px solid #deebe1;font-size:12px;color:#4d6458}
+      .cards{overflow:auto;overscroll-behavior:contain;min-height:min(90px,25vh)}.cards:empty{display:none}
+      .card{padding:11px 12px;background:#fff;border:1px solid #deebe1;border-radius:9px;overflow-wrap:anywhere}
+      .card+.card{margin-top:6px}.kind{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:#466558}
+      .kind::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--mark)}
+      .kind input{accent-color:#215945;margin:0 0 0 auto;width:16px;height:16px;cursor:pointer}
+      .fragment{margin:5px 0 3px;white-space:pre-wrap;color:#1a3026;font-size:14px}
+      mark{color:inherit;background:#fff0cf;border-radius:3px;font-weight:650}
+      .message{margin:0 0 8px;font-size:12px;color:#50695d}
+      .fix.batch{background:#215945;color:white;border:0}.fix.batch:hover{background:#163e30}
+      button:disabled{opacity:.5;cursor:default}.minor{border-radius:4px}
       .buttons{display:flex;flex-wrap:wrap;gap:4px 7px}.fix,.minor{font:inherit;cursor:pointer}
       .fix{border:1px solid #d3e7d9;background:#e8f3ec;color:#215945;border-radius:6px;padding:3px 7px;max-width:100%;overflow-wrap:anywhere;font-weight:700}
       .minor{background:transparent;color:#406152;border:0;padding:4px 3px;font-size:11px;font-weight:650}.minor:hover{text-decoration:underline}
-      .fix:hover{background:#d3eadc}.hint{padding:6px;color:#586b62}button:focus-visible{outline:2px solid #268763;outline-offset:2px}
+      .fix:hover{background:#d3eadc}.hint{padding:6px;color:#586b62}button:focus-visible,.kind input:focus-visible{outline:2px solid #268763;outline-offset:1px}
       .mirror{position:fixed;visibility:hidden;pointer-events:none;overflow:hidden;border:0;margin:0}
     `;
     layer = makeElement("div", "layer");
@@ -518,6 +530,23 @@
     return issue.fragment.trim() || (issue.fragment.length === 1 ? "space" : issue.fragment.length + " spaces");
   }
 
+  // Show enough of the original line to distinguish repeated mistakes. Keep page text out of HTML.
+  function reviewContext(issue) {
+    const { text } = snapshot;
+    const lineStart = text.lastIndexOf("\n", issue.start - 1) + 1;
+    const lineEnd = text.indexOf("\n", issue.end);
+    const start = Math.max(lineStart, issue.start - 48);
+    const end = Math.min(lineEnd < 0 ? text.length : lineEnd, issue.end + 48);
+    let before = text.slice(start, issue.start);
+    let after = text.slice(issue.end, end);
+    if (start > lineStart) before = "…" + before.replace(/^\S*\s|^[\uDC00-\uDFFF]/, "");
+    if (end < text.length && end !== lineEnd) after = after.replace(/\s\S*$|[\uD800-\uDBFF]$/, "") + "…";
+    const context = makeElement("p", "fragment");
+    context.dir = "auto";
+    context.append(before, makeElement("mark", "", issue.fragment.trim() ? issue.fragment : "␣".repeat(issue.fragment.length)), after);
+    return context;
+  }
+
   function renderPanel() {
     if (!panel) return;
     // With no suggestion the badge stays as a small check mark, so the user sees that Nib read the text.
@@ -539,7 +568,11 @@
       chip.title = (style ? "Suggestion, no error. Apply: " : "Apply: ") + label;
       chip.setAttribute("aria-label", (style ? "Apply suggestion: " : "Apply correction: ") + chipLabel.textContent);
     }
-    if (!open) return;
+    if (!open) {
+      if (snapshot) snapshot.review = null;
+      if (panel.childElementCount) panel.replaceChildren();
+      return;
+    }
     if (tweetPreview) {
       const request = tweetPreview;
       // Keep the same controls while the model or the ordinary checker updates the preview.
@@ -557,18 +590,14 @@
       request.useButton.hidden = !request.result;
       return;
     }
+    renderReview();
+  }
+
+  function renderReview() {
+    const review = snapshot.review ??= { first: 0, skipped: new Set() };
+    const { skipped } = review;
     const heading = makeElement("div", "head");
     heading.append(makeElement("strong", "", "Nib"), makeButton("Close", "minor", closePanel));
-    // A native text control can undo one edit across several sentences. Rich text may lose formatting.
-    if (isControl(active) && issues.length <= 30) {
-      const fixes = issues.filter(issue => !issue.guess && issue.kind !== "Style" && issue.replacements.length === 1);
-      if (fixes.length > 1) {
-        const batch = makeButton("Apply " + fixes.length + " fixes", "fix batch", () =>
-          applyEdits(fixes.map(issue => ({ issue, replacement: issue.replacements[0] }))));
-        batch.title = "Leave style suggestions and spelling guesses for individual review.";
-        heading.lastChild.before(batch);
-      }
-    }
     const count = issues.length ? issues.length + (issues.length === 1 ? " suggestion" : " suggestions") : "No suggestions";
     const model = settings.context === false ? "" : modelState === "on" ? " · Mac model connected" :
       modelState === "off" ? " · Mac model not connected: in Nib, choose More → Connect Browsers…" : "";
@@ -577,8 +606,66 @@
     const nodes = [heading, feedback];
     const chosen = issues.find(issue => issue.id === selectedId);
     const listed = chosen ? [chosen, ...issues.filter(issue => issue !== chosen)] : issues;
-    for (const issue of listed.slice(0, 30)) {
+    const pageSize = 30;
+    // Ignoring a match can remove every card on the last page.
+    review.first = Math.min(review.first, Math.floor(Math.max(0, listed.length - 1) / pageSize) * pageSize);
+    const first = review.first;
+    const visible = listed.slice(first, first + pageSize);
+    if (listed.length > pageSize) {
+      const pages = makeElement("nav", "pages");
+      pages.setAttribute("aria-label", "Suggestion pages");
+      const turn = offset => {
+        review.first = first + offset;
+        renderReview();
+        position();
+        focusPanel();
+      };
+      const back = makeButton("Previous", "minor previous", () => turn(-pageSize));
+      const next = makeButton("Next", "minor next", () => turn(pageSize));
+      back.disabled = first === 0;
+      next.disabled = first + pageSize >= listed.length;
+      const range = makeElement("span", "", (first + 1) + "–" + (first + visible.length) + " of " + listed.length);
+      range.setAttribute("role", "status");
+      pages.append(back, range, next);
+      nodes.push(pages);
+    }
+
+    // Only the current page can contribute corrections. A clicked suggestion can be listed first,
+    // but the native edit needs document order. Rich editors can lose formatting on a bulk edit.
+    const fixes = isControl(active) ? visible.filter(issue =>
+      !issue.guess && issue.kind !== "Style" && issue.replacements.length === 1).sort((a, b) => a.start - b.start) : [];
+    let batch;
+    const selected = () => fixes.filter(issue => !skipped.has(issue.id));
+    function updateBatch() {
+      const n = selected().length;
+      batch.disabled = n === 0;
+      batch.textContent = "Apply " + n + (n === 1 ? " fix" : " fixes");
+    }
+    if (fixes.length > 1) {
+      batch = makeButton("", "fix batch", () =>
+        applyEdits(selected().map(issue => ({ issue, replacement: issue.replacements[0] }))));
+      batch.title = "Apply the checked corrections on this page.";
+      updateBatch();
+      heading.lastChild.before(batch);
+    }
+    const cards = makeElement("div", "cards");
+    for (const issue of visible) {
       const card = makeElement("article", "card");
+      const kind = makeElement("div", "kind", issue.kind);
+      kind.style.setProperty("--mark", issueColors[issue.kind]);
+      if (batch && fixes.includes(issue)) {
+        const include = makeElement("input");
+        include.type = "checkbox";
+        include.checked = !skipped.has(issue.id);
+        include.setAttribute("aria-label", "Include correction for “" + fragmentLabel(issue) + "” in batch");
+        include.addEventListener("change", () => {
+          if (include.checked) skipped.delete(issue.id);
+          else skipped.add(issue.id);
+          updateBatch();
+        });
+        kind.append(include);
+      }
+      card.append(kind, reviewContext(issue), makeElement("p", "message", issue.message));
       const buttons = makeElement("div", "buttons");
       if (replacementRange(snapshot, issue)) {
         for (const replacement of issue.replacements) {
@@ -607,12 +694,10 @@
         update(message);
         focusPanel();
       }));
-      card.prepend(makeElement("div", "kind", issue.kind), makeElement("p", "message", issue.message),
-        makeElement("p", "fragment", "“" + fragmentLabel(issue) + "”"));
       card.append(buttons);
-      nodes.push(card);
+      cards.append(card);
     }
-    if (issues.length > 30) nodes.push(makeElement("p", "hint", "Showing the first 30 suggestions. The list updates as you review them."));
+    nodes.push(cards);
     panel.replaceChildren(...nodes);
   }
 
@@ -711,8 +796,19 @@
       const anchor = offset ?? 0;
       const gap = item => anchor >= item.start && anchor <= item.end ? 0 :
         Math.min(Math.abs(anchor - item.start), Math.abs(anchor - item.end));
-      const nearby = snapshot.local.sentences.slice().sort((a, b) => gap(a) - gap(b)).slice(0, 12);
-      for (const item of nearby) {
+      // Walk out from the caret in document order on ties. Build context from the current draft
+      // even when the sentence itself was reused. Pending requests keep their original keys.
+      const { sentences } = localDraft;
+      let right = sentences.findIndex(item => item.end >= anchor);
+      if (right < 0) right = sentences.length;
+      let left = right - 1;
+      for (let n = 0; n < Math.min(12, sentences.length); n++) {
+        const index = left >= 0 && (right >= sentences.length || gap(sentences[left]) <= gap(sentences[right]))
+          ? left-- : right++;
+        const current = sentences[index];
+        const prior = sentences[index - 1];
+        const before = prior && prior.end + 3 >= current.start ? prior.text : "";
+        const item = { ...current, before, key: current.text + "\u0001" + before };
         const response = modelCache.get(item.key);
         if (!response) {
           if (!next && offset !== null && modelEligible(item)) next = item;
@@ -989,7 +1085,7 @@
     timer = 0;
     resizeObserver?.disconnect();
     editorObserver?.disconnect();
-    active = snapshot = selectedId = null;
+    active = snapshot = localDraft = selectedId = null;
     issues = [];
     open = composing = false;
     if (panel) panel.replaceChildren();
@@ -1016,30 +1112,17 @@
     snapshot = readEditor(active);
     if (tweetPreview && !sameTweet(tweetPreview)) { tweetPreview = null; open = false; }
     if (snapshot.text.length > maxLength || !snapshot.text.trim()) {
-      snapshot = null;
+      snapshot = localDraft = null;
       issues = [];
       open = false;
       if (panel) panel.replaceChildren();
       hide();
       return;
     }
-    // Arrow keys and model answers change which fix we show, not the local findings.
-    // Keep only the active snapshot. Always read the field again for fresh text and DOM ranges.
-    const local = previous?.local;
-    if (local && previous.text === snapshot.text && local.settings === settings &&
-        local.ignored === ignored.size && local.words === personal.size) {
-      snapshot.local = local;
-    } else {
-      const sentences = nibSentences(snapshot.text);
-      if (settings.context !== false) sentences.forEach((item, index) => {
-        const before = sentences[index - 1];
-        item.before = before && before.end + 3 >= item.start ? before.text : "";
-        item.key = item.text + "\u0001" + item.before;
-      });
-      snapshot.local = { settings, ignored: ignored.size, words: personal.size, sentences,
-        issues: nibCheck(snapshot.text, settings.style !== false, ignored, personal, sentences) };
-    }
-    issues = snapshot.local.issues;
+    // Keep selections through Ignore, dictionary and settings updates only for this exact draft.
+    if (open && previous?.text === snapshot.text) snapshot.review = previous.review;
+    localDraft = nibCheckDraft(snapshot.text, settings.style !== false, ignored, personal, localDraft);
+    issues = localDraft.issues;
     if (issues.length !== lastCount) report("checked " + snapshot.text.length + " characters: " + issues.length + " suggestions");
     lastCount = issues.length;
     updatePrimary();

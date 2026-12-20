@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The browser extension rechecks changed paragraphs and reuses unaffected suggestions in long drafts. It checks the full draft when a code fence could change which text to skip.
+- Review suggestions in context. Use **Next** and **Previous** to go beyond the first 30. Uncheck a correction to leave it out of **Apply N fixes**. One Undo restores the group.
+- The app and extension catch missing possessive apostrophes when a time phrase follows, as in “compare these systems’ performance after the update.”
+
 ## 0.4.3
 
 - The Mac app and browser extension catch missing apostrophes in phrases such as “test this model’s capabilities” and “test these models’ capabilities”. You can accept the fix before you finish the sentence. The check works without a model.

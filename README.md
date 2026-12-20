@@ -96,7 +96,13 @@ Terminals, code editors, password managers and remote desktop tools are never ch
 
 Click a suggestion to apply it. Click **+N** or press **Option–Shift–L** to review the list. To pause checks on one site, open the Nib popup and turn off **Check this site**.
 
-**Apply N fixes** appears in plain text fields when the list shows all suggestions and at least two corrections qualify. Nib leaves style suggestions and spelling guesses for you to review. In rich text, apply each fix separately to keep formatting.
+**Apply N fixes** groups corrections in plain text fields. Nib leaves style suggestions and spelling guesses for you to review. In rich text, apply each fix separately to keep formatting.
+
+### In the source build
+
+Each card highlights the original words in context. Use **Next** and **Previous** to review more than 30 suggestions. When at least two corrections qualify on a page, uncheck any you want to skip. **Apply N fixes** changes only the checked items on that page. Press **Command–Z** once to undo the group.
+
+As you type in a long draft, Nib reuses local checks for unchanged paragraphs where it can. Both the Mac app and the extension also catch missing apostrophes before time phrases, as in “check this model’s accuracy before the meeting.”
 
 ### Drafting a tweet
 

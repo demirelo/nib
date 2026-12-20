@@ -399,7 +399,7 @@ globalThis.nibCheck = (() => {
   globalThis.nibLanguage = language;
 
   const priority = { Grammar: 4, Punctuation: 3, Spelling: 2, Style: 1 };
-  function checkDraft(text, includeStyle, ignored, personal, sentences) {
+  function checkDraft(text, includeStyle, ignored, personal, sentences, preceding = "") {
     if (!text.trim()) return [];
     if (!dictionary) dictionary = new Set([...nibWords.split(/\s+/), ...modernWords, ...commonAdded]);
     const issues = [];
@@ -434,7 +434,7 @@ globalThis.nibCheck = (() => {
       const [, action, determiner, owner, verb] = m;
       if ((!action && !verb) || personal.has(owner.toLowerCase())) continue;
       const start = m.index + m[0].length - owner.length;
-      const apostrophe = text.slice(Math.max(0, start - 48), start).match(/['’]/g)?.at(-1) ?? "'";
+      const apostrophe = (preceding + text.slice(Math.max(0, start - 48), start)).slice(-48).match(/['’]/g)?.at(-1) ?? "'";
       const plural = determiner.toLowerCase() === "these";
       const fix = plural ? owner + apostrophe : owner.slice(0, -1) + apostrophe + owner.at(-1);
       report("possessive", "Grammar", start, owner.length, "Use an apostrophe to show possession.", [fix]);
@@ -493,3 +493,49 @@ globalThis.nibCheck = (() => {
   }
   return checkDraft;
 })();
+
+// Keep one set of local findings for the active field. Callers still read the live text and DOM
+// ranges before drawing or editing. The two sets only grow in place. Removing a word creates a new set.
+globalThis.nibCheckDraft = (text, style, ignored, personal, previous) => {
+  const reusable = previous && previous.style === style && previous.ignored === ignored &&
+    previous.personal === personal && previous.ignoredCount === ignored.size && previous.wordCount === personal.size;
+  if (reusable && previous.text === text) return previous;
+
+  let start = 0, end = text.length;
+  const old = reusable ? previous.text : "";
+  const delta = text.length - old.length;
+  // A code fence can protect an arbitrary number of later paragraphs. Recheck both opening and closing edits.
+  if (old && !old.includes("```") && !text.includes("```")) {
+    // Break only at a sentence ending followed by a newline. Some rules see across a bare
+    // line break ("could of\ncourse"). Apostrophe matching looks back another 48 characters.
+    let left = 0, right = text.length;
+    while (left < Math.min(old.length, text.length) && text[left] === old[left]) left++;
+    while (right > left && right - delta > left && text[right - 1] === old[right - delta - 1]) right--;
+    for (let i = left - 1; i > 0; i--) {
+      if (text[i] === "\n" && ".!?".includes(text[i - 1])) { start = i + 1; break; }
+    }
+    for (let i = right + 48; i < text.length; i++) {
+      if (text[i] === "\n" && ".!?".includes(text[i - 1])) { end = i + 1; break; }
+    }
+  }
+
+  const part = text.slice(start, end);
+  const sentences = nibSentences(part);
+  const issues = nibCheck(part, style, ignored, personal, sentences, text.slice(Math.max(0, start - 48), start));
+  function shift(item, offset) {
+    if (!offset) return item;
+    const moved = { ...item, start: item.start + offset, end: item.end + offset };
+    if (item.id) moved.id = item.id.replace(/\d+$/, String(moved.start));
+    return moved;
+  }
+  function merge(key, fresh) {
+    if (!start && end === text.length) return fresh;
+    return [
+      ...previous[key].filter(item => item.end <= start),
+      ...fresh.map(item => shift(item, start)),
+      ...previous[key].filter(item => item.start >= end - delta).map(item => shift(item, delta))
+    ];
+  }
+  return { text, style, ignored, personal, ignoredCount: ignored.size, wordCount: personal.size,
+    sentences: merge("sentences", sentences), issues: merge("issues", issues) };
+};

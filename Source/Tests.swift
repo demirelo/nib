@@ -489,6 +489,12 @@ struct Tests {
                "match the writer's curly apostrophe")
         expect(ProofEngine.fallback("Check this new systems performance.") == "Check this new system's performance.",
                "the owner can have a modifier")
+        expect(ProofEngine.fallback("Please check this models accuracy before the meeting.")
+            == "Please check this model's accuracy before the meeting.", "before a meeting")
+        expect(ProofEngine.fallback("Compare these systems performance after the update.")
+            == "Compare these systems' performance after the update.", "after an update")
+        expect(ProofEngine.fallback("Check this servers latency during the test.")
+            == "Check this server's latency during the test.", "during a test")
         expect(ProofEngine.fallback("TEST THIS MODELS ACCURACY") == "TEST THIS MODEL'S ACCURACY", "keep capitals")
         expect(ProofEngine.fallback("\"Let's test this models capabilities\"") == "\"Let's test this model's capabilities\"", "quoted draft")
         expect(ProofEngine.fallback("Let's see what this models capabilities are.") == "Let's see what this model's capabilities are.",
@@ -607,6 +613,7 @@ struct Tests {
             "They have saw teeth.", "They have saw-marks.", "Please keep #the the same.",
             "I recieved a message from @adress.", "I recieved https://example.com/teh.",
             "I recieved `teh` in the reply.",
+            "This models performance during the test.", "Review this systems performance report before lunch.",
             "This models capabilities accurately.", "A test that models performance.", "I think this models speed well.",
             "Let's test these models.", "Let's test this model's capabilities.", "Compare the models’ capabilities.",
             "Let's test these models' capabilities.", "Check these models work.", "Check these models speed up the task.",

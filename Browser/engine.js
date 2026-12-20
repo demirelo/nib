@@ -215,7 +215,7 @@ globalThis.nibCheck = (() => {
     "(this|these)[ \\t]+(?:(?:new|old|latest|language|ai)[ \\t]+)?" +
     "((?:model|system|device|tool|app|agent|engine|server|platform|network)s)" +
     "(?=[ \\t]+(?:capabilities|capability|performance|accuracy|reliability|limitations|strengths|weaknesses|efficiency|latency|capacity|stability)\\b" +
-    "(?:[ \\t]+(is|are|was|were)\\b|[ \\t]+(?:and|or|in|on|with|for|against|under|today|now)\\b|[ \\t]*(?:$|[.!?,;:)\"”'’\\r\\n])))", "gi");
+    "(?:[ \\t]+(is|are|was|were)\\b|[ \\t]+(?:and|or|in|on|with|for|against|under|before|after|during|today|now)\\b|[ \\t]*(?:$|[.!?,;:)\"”'’\\r\\n])))", "gi");
 
   const rules = [
     ["repeated", "Grammar", /\b([a-z]+)([ \t]+)\1\b/gi,

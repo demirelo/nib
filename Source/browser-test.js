@@ -32,6 +32,9 @@ expect(fixes(possessive).join() === "models>model's", "missing possessive before
 expect(fixes("Let's test these models capabilities").join() === "models>models'", "plural possessive");
 expect(fixes("Let’s test this models capabilities.").join() === "models>model’s", "match curly apostrophes");
 expect(fixes("Check this new systems performance.").join() === "systems>system's", "edit only the owner");
+expect(fixes("Please check this models accuracy before the meeting.").join() === "models>model's", "before a meeting");
+expect(fixes("Compare these systems performance after the update.").join() === "systems>systems'", "after an update");
+expect(fixes("Check this servers latency during the test.").join() === "servers>server's", "during a test");
 expect(fixes("TEST THIS MODELS ACCURACY").join() === "MODELS>MODEL'S", "keep capitals");
 expect(fixes('"Let\'s test this models capabilities"').join() === "models>model's", "quoted draft");
 expect(fixes("Let's see what this models capabilities are.").join() === "models>model's", "following verb");

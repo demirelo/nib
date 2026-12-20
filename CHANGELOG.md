@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.4
 
 - The browser extension rechecks changed paragraphs and reuses unaffected suggestions in long drafts. It checks the full draft when a code fence could change which text to skip.
 - Review suggestions in context. Use **Next** and **Previous** to go beyond the first 30. Uncheck a correction to leave it out of **Apply N fixes**. One Undo restores the group.

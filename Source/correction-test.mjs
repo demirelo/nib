@@ -42,6 +42,73 @@ try {
   const click = async selector => page.mouse.click(...await until(() => hit(selector), selector));
   const text = selector => page.locator(selector).evaluate(field => field.value ?? field.textContent);
 
+  // Let the writer distinguish two occurrences and leave one of them out of a batch.
+  await reset();
+  const repeated = "I recieved the draft.\nWe recieved the file.\nI sent teh memo.";
+  await page.fill("#plain", repeated);
+  await click(".badge");
+  await click(".card input[type=checkbox]");
+  await click(".batch");
+  assert.equal(await text("#plain"), "I recieved the draft.\nWe received the file.\nI sent the memo.",
+    "unchecking one occurrence does not exclude the others");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+  assert.equal(await text("#plain"), repeated, "one Undo restores the selected fixes");
+
+  // A refresh after Ignore must not silently opt the first correction back in.
+  await reset();
+  await page.fill("#plain", "I recieved teh memo. We can accomodate them.");
+  await click(".badge");
+  await click(".card input");
+  await click(".card:nth-child(2) .minor");
+  await click(".batch");
+  assert.equal(await text("#plain"), "I recieved teh memo. We can accommodate them.", "preserve unchecked fixes");
+
+  // A batch must never include an issue from another page, even after going back and forth.
+  await reset();
+  const firstPage = "I recieved the report.\n".repeat(30);
+  const lastPage = "We recieved teh file in order to help.";
+  await page.fill("#plain", firstPage + lastPage);
+  await click(".badge");
+  await click(".next");
+  await click(".previous");
+  await click(".next");
+  await click(".batch");
+  assert.equal(await text("#plain"), firstPage + "We received the file in order to help.",
+    "review and apply only the corrections after the first 30");
+  await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+  assert.equal(await text("#plain"), firstPage + lastPage, "undo on the second page");
+
+  // An input event clears clickable fixes immediately but the next scan can reuse unchanged lines.
+  await reset();
+  const paragraphs = "We agreed to meet on Monday.\n".repeat(80);
+  await page.fill("#plain", paragraphs + "I recieved it");
+  await until(() => hit(".chip"), "initial long draft");
+  const scans = () => worker.evaluate(async url => {
+    const tab = (await chrome.tabs.query({})).find(tab => tab.url === url);
+    const [frame] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: () => {
+      if (!globalThis.scanSizes) {
+        globalThis.scanSizes = [];
+        const check = nibCheck;
+        globalThis.nibCheck = (text, ...rest) => {
+          scanSizes.push(text.length);
+          return check(text, ...rest);
+        };
+      }
+      return scanSizes;
+    } });
+    return frame.result;
+  }, page.url());
+  await scans();
+  await page.keyboard.type(" today.");
+  await until(() => hit(".chip"), "correction after typing");
+  const sizes = await scans();
+  assert.ok(sizes.length && sizes.every(size => size < 100), "no full scan after typing: " + sizes);
+  await click(".chip");
+  assert.equal(await text("#plain"), paragraphs + "I received it today.");
+  await page.fill("#rich", paragraphs + "I recieved it today.");
+  await until(() => hit(".chip"), "correction in another editor");
+  assert.ok((await scans()).at(-1) >= paragraphs.length, "a different editor starts fresh");
+
   // A longer fix before the caret must not send the next keystroke into the middle of the sentence.
   for (const selector of ["#plain", "#line", "#rich"]) {
     await reset();

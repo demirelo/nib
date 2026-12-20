@@ -4,7 +4,7 @@
 
 **Nib checks grammar and spelling on your Mac.** It works in Mac apps and Chromium browsers. No account, cloud service or subscription required.
 
-[**Download Nib 0.4.3 for Mac**](https://github.com/demirelo/nib/releases/download/v0.4.3/Nib-0.4.3.dmg) · [Install](#install) · [Update](#update) · [Release notes](https://github.com/demirelo/nib/releases/tag/v0.4.3)
+[**Download Nib 0.4.4 for Mac**](https://github.com/demirelo/nib/releases/download/v0.4.4/Nib-0.4.4.dmg) · [Install](#install) · [Update](#update) · [Release notes](https://github.com/demirelo/nib/releases/tag/v0.4.4)
 
 Requires an Apple silicon Mac with macOS 26 or later.
 
@@ -18,8 +18,8 @@ Type a sentence and pause. Click a suggestion to apply it. In Mac apps, you can 
 - **Check for updates on demand.** Starting with 0.4.1, click the nib icon in the menu bar and choose **Check for Updates…**. Nib contacts GitHub only when you ask.
 - **See what Nib is doing.** The menu shows the active app, its status and a suggestion count when fixes are available. Pause or resume checks for just that app.
 - **Try a correction immediately.** The setup guide lets you fix a sample sentence before you grant access to other apps. Browser and model setup are optional.
-- **Keep your place.** Nib keeps the cursor with your text after a correction. In the browser, moving through an unchanged draft skips repeat checks.
-- **Fix several errors at once.** In a plain browser text field, click **+N** to review suggestions. Choose **Apply N fixes** to apply the corrections. Press **Command–Z** once to undo them.
+- **Keep your place.** Nib keeps the cursor with your text after a correction. The browser extension reuses local checks for unchanged paragraphs as you edit long drafts.
+- **Fix several errors at once.** In a plain browser text field, click **+N** to review suggestions in context. Uncheck any corrections you want to skip, then choose **Apply N fixes**. Press **Command–Z** once to undo them.
 
 ## Features
 
@@ -31,7 +31,7 @@ Type a sentence and pause. Click a suggestion to apply it. In Mac apps, you can 
 
 ## Install
 
-Open [Nib-0.4.3.dmg](https://github.com/demirelo/nib/releases/download/v0.4.3/Nib-0.4.3.dmg). Drag **Nib** to **Applications**, then open it from there.
+Open [Nib-0.4.4.dmg](https://github.com/demirelo/nib/releases/download/v0.4.4/Nib-0.4.4.dmg). Drag **Nib** to **Applications**, then open it from there.
 
 **Having trouble opening Nib?** Apple has not notarized this build. If macOS says it cannot verify Nib, click **Done**. If you trust the download, double-click **Privacy & Security** in the installer and click **Open Anyway** next to Nib. See [Apple’s first-launch guidance](https://support.apple.com/en-us/102445).
 
@@ -96,7 +96,11 @@ Terminals, code editors, password managers and remote desktop tools are never ch
 
 Click a suggestion to apply it. Click **+N** or press **Option–Shift–L** to review the list. To pause checks on one site, open the Nib popup and turn off **Check this site**.
 
-**Apply N fixes** appears in plain text fields when the list shows all suggestions and at least two corrections qualify. Nib leaves style suggestions and spelling guesses for you to review. In rich text, apply each fix separately to keep formatting.
+**Apply N fixes** groups corrections in plain text fields. Nib leaves style suggestions and spelling guesses for you to review. In rich text, apply each fix separately to keep formatting.
+
+Each card highlights the original words in context. Use **Next** and **Previous** to review more than 30 suggestions. When at least two corrections qualify on a page, uncheck any you want to skip. **Apply N fixes** changes only the checked items on that page. Press **Command–Z** once to undo the group.
+
+Both the Mac app and the extension catch missing apostrophes before time phrases, as in “check this model’s accuracy before the meeting.”
 
 ### Drafting a tweet
 

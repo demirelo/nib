@@ -38,7 +38,9 @@ On a Google Docs document, the extension reads the document only when you click 
 
 Nib keeps drafts and suggestions in memory only for the time it needs them. The Mac app uses the sentence’s position in the focused field to distinguish repeated text. It does not save that position. Apply All checks that the same field still has focus before each correction.
 
-The browser extension reuses local results while you move the caret through unchanged text. It can share a pending model check for identical text and context on the same site. It keeps private and regular windows separate. Grouping fixes and restoring the selection happen inside the editor. These actions add no stored data.
+The browser extension keeps the last checked draft and its local results in memory for the active field. It reuses them when you move the caret or edit a paragraph. Leaving the editor and its suggestion panel clears this draft. The panel shows nearby words to help you identify a correction. It keeps your checkbox choices in memory for the current review.
+
+The extension can share a pending model check for identical text and context on the same site. It keeps private and regular windows separate. Grouping fixes and restoring the selection happen inside the editor. These actions add no stored data.
 
 When an app needs paste to apply a fix, Nib uses the clipboard for a moment. Then it puts the old contents back.
 

@@ -32,6 +32,9 @@ expect(fixes(possessive).join() === "models>model's", "missing possessive before
 expect(fixes("Let's test these models capabilities").join() === "models>models'", "plural possessive");
 expect(fixes("Let’s test this models capabilities.").join() === "models>model’s", "match curly apostrophes");
 expect(fixes("Check this new systems performance.").join() === "systems>system's", "edit only the owner");
+expect(fixes("Please check this models accuracy before the meeting.").join() === "models>model's", "before a meeting");
+expect(fixes("Compare these systems performance after the update.").join() === "systems>systems'", "after an update");
+expect(fixes("Check this servers latency during the test.").join() === "servers>server's", "during a test");
 expect(fixes("TEST THIS MODELS ACCURACY").join() === "MODELS>MODEL'S", "keep capitals");
 expect(fixes('"Let\'s test this models capabilities"').join() === "models>model's", "quoted draft");
 expect(fixes("Let's see what this models capabilities are.").join() === "models>model's", "following verb");
@@ -164,6 +167,45 @@ expect(nibSentence(draft, 999) === null, "caret out of range");
 const all = nibSentences(draft);
 expect(all.map(s => s.text).join("|") === "I went two the store.|It was closed.|Second line", "all sentences");
 expect(all.every(s => draft.slice(s.start, s.end) === s.text), "sentence offsets match text");
+
+// After an edit, every range (including its id) must match a fresh scan of the whole draft.
+{
+  const { isDeepStrictEqual } = require("node:util");
+  const ignored = new Set(), personal = new Set();
+  const intro = "Here’s the plan.\n";
+  const tail = "Please review teh file.\n".repeat(12) + "Wir haben das Problem gestern gelöst.";
+  let last;
+  const original = nibCheck;
+  let scanned;
+  globalThis.nibCheck = (text, ...args) => {
+    scanned += text.length;
+    return original(text, ...args);
+  };
+  function edit(text, label, style = true) {
+    scanned = 0;
+    last = nibCheckDraft(text, style, ignored, personal, last);
+    const sentences = nibSentences(text);
+    expect(isDeepStrictEqual(last.sentences, sentences) &&
+      isDeepStrictEqual(last.issues, original(text, style, ignored, personal, sentences)), label);
+  }
+  edit(intro + tail, "initial draft");
+  edit(intro + "Check this models accuracy. 😄!\n" + tail, "curly apostrophe on previous line and shifted suffix");
+  expect(scanned > 0 && scanned < tail.length / 2, "only nearby paragraphs need checking");
+  edit(intro + "Check this models accuracy. 😄!\n" + tail + " I recieved it.", "edit at end");
+  edit("We met in order to help.\n" + tail, "delete across paragraph breaks");
+  edit("We met in order to help.\n" + tail, "style disabled", false);
+  edit("We met in order to help.\n" + tail, "style enabled");
+  personal.add("teh");
+  edit("We met in order to help.\n" + tail, "new personal word");
+  ignored.add("style-order:in order to");
+  edit("We met in order to help.\n" + tail, "ignore updates unchanged text");
+  for (const prefix of ["Don’t loose\nyour keys.", "We could of\ncourse go.", "I recieved it.\n```",
+    "```\nI recieved it.\n```", "I recieved it.", "😃!\n@recieved ￼.\nHe and\nI are here.", ""]) {
+    edit(prefix + "\n" + tail, "paragraph context: " + prefix);
+  }
+  edit("", "clear the draft");
+  globalThis.nibCheck = original;
+}
 
 // Google Docs: the address of the text of a document comes from the path of its page.
 expect(nibDocsExport("/document/d/ID/edit") === "/document/d/ID/export?format=txt", "export address of a document");

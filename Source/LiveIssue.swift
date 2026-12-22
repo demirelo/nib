@@ -26,6 +26,30 @@ struct Field {
     func same(_ other: Field) -> Bool { sameText(other) && caret == other.caret }
 }
 
+/// The sentences of the last field, so a caret move does not split the same text again.
+/// It keeps no field. The owner of the last field reports every change of that field.
+struct RetainedSentences {
+    typealias Sentence = (range: NSRange, text: String, before: String?)
+    private(set) var list: [Sentence]?
+
+    /// Keeps the list only for exactly the same UTF-16 text in the same element of the same app.
+    mutating func fieldChanged(from old: Field?, to new: Field?) {
+        guard list != nil else { return }
+        if let old, let new, new.sameText(old) { return }
+        list = nil
+    }
+
+    mutating func removeAll() { list = nil }
+
+    /// The kept sentences. If there are none, the result of `split`, which is then kept.
+    mutating func sentences(split: () -> [Sentence]) -> [Sentence] {
+        if let list { return list }
+        let fresh = split()
+        list = fresh
+        return fresh
+    }
+}
+
 /// One sentence of a field that has a suggested fix.
 struct Draft: Equatable {
     let pid: pid_t

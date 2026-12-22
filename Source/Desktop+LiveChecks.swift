@@ -51,8 +51,14 @@ extension Desktop {
             completion = nil
             hidePanel()
         }
-        // This poll's sentences, shared with its evaluation. Without known answers, only the evaluation needs them.
-        let segmented = memo.isEmpty ? nil : sentences(of: field)
+        // Shared with the evaluation, and with later caret moves. Without known answers, only the evaluation needs them.
+        let segmented: [RetainedSentences.Sentence]?
+        if memo.isEmpty {
+            retainedSentences.removeAll()
+            segmented = nil
+        } else {
+            segmented = retainedSentences.sentences { sentences(of: field) }
+        }
         // Known answers show at once, so underlines do not blink on every key press.
         issues = knownIssues(in: field, segmented: segmented)
         refreshOverlay(field)

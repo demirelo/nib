@@ -121,7 +121,9 @@ final class Desktop: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var snippets: [String: String] { preferences.dictionary(forKey: "snippets") as? [String: String] ?? [:] }
     var panel: NSPanel!
     var acceptButton: NSButton!
-    var lastField: Field?
+    var lastField: Field? { didSet { retainedSentences.fieldChanged(from: oldValue, to: lastField) } }
+    /// The sentences of `lastField`. They go away with it, and with every change of its text, element or app.
+    var retainedSentences = RetainedSentences()
     var shown: Issue?
     var shownCount = 0
     var offeredFix: String?

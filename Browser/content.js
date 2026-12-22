@@ -716,7 +716,16 @@
   }
 
   function singleSegment(data, issue) {
-    return data.segments.find(segment => segment.start <= issue.start && segment.end >= issue.end);
+    // readEditor emits nonempty text spans in document order. Find the first span whose end
+    // reaches the edit endpoint; it must also contain the start, or this edit crosses formatting.
+    const segments = data.segments;
+    let left = 0, right = segments.length;
+    while (left < right) {
+      const mid = (left + right) >>> 1;
+      if (segments[mid].end < issue.end) left = mid + 1; else right = mid;
+    }
+    const segment = segments[left];
+    return segment && segment.start <= issue.start ? segment : undefined;
   }
 
   function replacementRange(data, issue) {
@@ -736,12 +745,21 @@
     return null;
   }
 
+  const primaryRank = { Grammar: 0, Spelling: 1, Punctuation: 2, Style: 3 };
+
   function selectPrimary(data, sentence) {
-    const rank = { Grammar: 0, Spelling: 1, Punctuation: 2, Style: 3 };
-    return issues.filter(issue => issue.replacements.length && replacementRange(data, issue) &&
-      (issue === contextual || (!sentence || (issue.start >= sentence.start && issue.end <= sentence.end))) &&
-      !issue.guess)
-      .sort((a, b) => a === contextual ? -1 : b === contextual ? 1 : rank[a.kind] - rank[b.kind])[0] || null;
+    let primary = null;
+    let best = Infinity;
+    for (const issue of issues) {
+      if (issue.guess || !issue.replacements.length ||
+          (issue !== contextual && sentence && (issue.start < sentence.start || issue.end > sentence.end))) continue;
+      const rank = issue === contextual ? -1 : primaryRank[issue.kind];
+      if (rank >= best || !replacementRange(data, issue)) continue;
+      primary = issue;
+      best = rank;
+      if (rank === -1) break;
+    }
+    return primary;
   }
 
   function contextualIssue(data, sentence, replacement, style = false) {

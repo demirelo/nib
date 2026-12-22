@@ -23,12 +23,19 @@ const queries = segments.flatMap(({ start, end }) => [
   { start: end, end }, // exact endpoint; match earlier span
   { start: end, end: end + 1 }, // no single span
 ]);
-const pair = process.argv[2] ? [["base", load(path.resolve(process.argv[2]))]] : [];
+const adjacent = { segments: [{ start: 0, end: 5 }, { start: 5, end: 10 }] }; // shared boundary; not measured
+const args = process.argv.slice(2);
+const testOnly = args.includes("--test-only"); // check matches without measuring
+const base = args.find(arg => arg !== "--test-only");
+const pair = base ? [["base", load(path.resolve(base))]] : [];
 pair.push(["candidate", load(current)]);
 for (const [, lookup] of pair) {
   for (const issue of queries) assert.equal(lookup(data, issue),
     segments.find(segment => segment.start <= issue.start && segment.end >= issue.end));
+  // An insertion at the shared boundary belongs to the left span.
+  assert.equal(lookup(adjacent, { start: 5, end: 5 }), adjacent.segments[0]);
 }
+if (testOnly) process.exit();
 const results = Object.fromEntries(pair.map(([name]) => [name, []]));
 let found = 0;
 for (let run = 0; run < 12; run++) {

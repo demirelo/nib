@@ -23,6 +23,7 @@ jobs:
           export NIB_PLAYWRIGHT="$RUNNER_TEMP/nib-browser/node_modules/playwright/index.mjs"
           bash Source/test.sh --browser
           node Source/tweet-extension-test.mjs
+          node Source/span-lookup-benchmark.mjs --test-only
 
   mac:
     # This job needs a runner with Xcode 26: the app targets arm64-apple-macosx26.0 and links FoundationModels.

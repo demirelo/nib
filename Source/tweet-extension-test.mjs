@@ -314,6 +314,36 @@ try {
   await page.locator("#post").fill("An edited draft.");
   await absent("Retry");
   assert.equal((await requests()).length, 15, "editing dismisses Retry without resending");
+
+  // A successful Retry previews a replacement and resends the draft with its whitespace intact.
+  const spacedDraft = draft.replace(" ", "  ").replace(/ (\S+)$/, "\n\n$1");
+  assert.match(spacedDraft, /\S {2}\S[\s\S]*\S\n\n\S/, "fixture needs meaningful interior whitespace");
+  const rawDraft = () => page.locator("#post").evaluate(element => element.textContent);
+  await page.goto("https://x.com/home");
+  // Set the text node directly: typed input may turn repeated spaces into non-breaking spaces.
+  await page.locator("#post").evaluate((element, text) => { element.textContent = text; }, spacedDraft);
+  await page.locator("#post").click();
+  await request(16, spacedDraft);
+  const busySent = (await requests())[15];
+  await respond({ status: "busy" });
+  await at("Retry");
+  await absent(use);
+  assert.equal((await requests()).length, 16, "busy does not resend automatically");
+  await click("Retry");
+  const retrySent = await until(async () => (await requests())[16], "retry after busy");
+  assert.equal(retrySent.host, "com.nib.bridge");
+  assert.equal(retrySent.tweet, true);
+  assert.equal(retrySent.text, busySent.text, "Retry resends the exact raw payload");
+  await respond({ status: "tweet", replacement: rewrite });
+  await at(use);
+  await absent("Retry");
+  assert.equal((await requests()).length, 17, "one explicit Retry sends exactly one request");
+  assert.equal(await rawDraft(), spacedDraft, "a successful retry only previews the replacement");
+  assert.equal(await page.evaluate(() => window.posts), 0, "a successful retry never publishes");
+  await click("Cancel");
+  await absent(use);
+  assert.equal(await rawDraft(), spacedDraft, "cancelling the retried preview keeps the draft");
+  assert.equal(await page.evaluate(() => window.posts), 0);
   console.log("X composer detection, accept, cancel, undo, stale drafts, exclusions and manual Retry passed.");
 } finally {
   await context?.close();

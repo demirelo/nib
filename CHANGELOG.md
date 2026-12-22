@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.5
+
+- Reduce correction lookup work when moving the caret in long rich-text drafts.
+- Preserve the existing choice of text span at shared formatting boundaries, now covered by browser CI.
+
 ## 0.4.4
 
 - The browser extension rechecks changed paragraphs and reuses unaffected suggestions in long drafts. It checks the full draft when a code fence could change which text to skip.

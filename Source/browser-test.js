@@ -208,6 +208,26 @@ expect(all.every(s => draft.slice(s.start, s.end) === s.text), "sentence offsets
   globalThis.nibCheck = original;
 }
 
+{
+  const { isDeepStrictEqual } = require("node:util");
+  const ignored = new Set(), personal = new Set();
+  const a = "Here are the notes.\n".repeat(200), b = "I recieved your report.\n".repeat(180);
+  let previous;
+  for (const [label, text] of [
+    ["large baseline", a + "We are ready.\n" + b],
+    ["large middle insert", a + "We are 😄 ready.\n" + b],
+    ["large repeated suffix", a + "We are 😄 not yet ready.\n" + b],
+    ["large tail append", a + "We are 😄 not yet ready.\n" + b + "We recieved it."],
+    ["large tail truncate", a + "We are 😄 not yet ready.\n" + b + "We recieved"],
+    ["large middle delete", a + b]
+  ]) {
+    previous = nibCheckDraft(text, true, ignored, personal, previous);
+    const sentences = nibSentences(text);
+    expect(isDeepStrictEqual(previous.sentences, sentences) &&
+      isDeepStrictEqual(previous.issues, nibCheck(text, true, ignored, personal, sentences)), label);
+  }
+}
+
 // Google Docs: the address of the text of a document comes from the path of its page.
 expect(nibDocsExport("/document/d/ID/edit") === "/document/d/ID/export?format=txt", "export address of a document");
 expect(nibDocsExport("/document/u/1/d/ID/edit") === "/document/u/1/d/ID/export?format=txt", "export address for a second account");

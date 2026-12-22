@@ -23,6 +23,8 @@ The browser tests need only Node. They also run on Linux.
 | `NIB_PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs node Source/tweet-extension-test.mjs` | Tests tweet drafts. Install React, Draft.js and the other test packages listed in `.github/workflows/tests.yml`. |
 | `node Source/edit-benchmark.js` | Times local checking after edits in a 450-line draft. Verifies each result against a full scan. Pass another build’s `Browser` directory to compare. Excludes the typing delay, layout and model calls. |
 | `NIB_PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs node Source/navigation-benchmark.mjs` | Times synchronous caret movement in a long, unchanged draft after five warmup events. Pass another build’s `Browser` directory as an argument to compare. |
+| `NIB_PLAYWRIGHT=/path/to/node_modules/playwright/index.mjs node Source/rich-navigation-benchmark.mjs` | Times synchronous navigation in a rich-text draft with many suggestions. Accepts a baseline Browser folder; checks that normal edits stay selectable and formatting-spanning ones do not. |
+| `node Source/span-lookup-benchmark.mjs [baseline Browser folder]` | Measures only rich-text span lookup and checks every result against a linear scan. This is not an end-to-end timing. |
 | `bash Source/install.sh [folder]` | Builds, tests, installs `Nib.app` into the folder and opens it. The default folder is the repository folder. It stops at the first failure. It quits a running Nib first. |
 | `bash Source/make-icons.sh` | Draws all icons again from `Source/Icon.swift`. It writes `Browser/icons/nib-*.png` and `Source/AppIcon.icns`. Commit both. |
 | `bash Source/make-dmg.sh` | Builds, tests and makes `Source/Build/Nib-<version>.dmg`. |

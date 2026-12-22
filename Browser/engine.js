@@ -486,7 +486,9 @@ globalThis.nibCheck = (() => {
       accepted.push(issue);
     }
     sentences ??= globalThis.nibSentences ? nibSentences(text) : [{ start: 0, end: text.length, text }];
-    const foreign = sentences.filter(sentence => language(sentence.text) === "other");
+    // Skip language classification unless this sentence overlaps an accepted finding.
+    const foreign = sentences.filter(sentence =>
+      occupied.subarray(sentence.start, sentence.end).includes(1) && language(sentence.text) === "other");
     return accepted
       .filter(issue => !foreign.some(sentence => issue.start < sentence.end && issue.end > sentence.start))
       .sort((a, b) => a.start - b.start);
@@ -508,9 +510,16 @@ globalThis.nibCheckDraft = (text, style, ignored, personal, previous) => {
   if (old && !old.includes("```") && !text.includes("```")) {
     // Break only at a sentence ending followed by a newline. Some rules see across a bare
     // line break ("could of\ncourse"). Apostrophe matching looks back another 48 characters.
+    // The final one-unit pass preserves exact UTF-16 edit boundaries.
+    const sizes = [2048, 64, 1], shared = Math.min(old.length, text.length);
     let left = 0, right = text.length;
-    while (left < Math.min(old.length, text.length) && text[left] === old[left]) left++;
-    while (right > left && right - delta > left && text[right - 1] === old[right - delta - 1]) right--;
+    for (const size of sizes) {
+      while (left + size <= shared && text.slice(left, left + size) === old.slice(left, left + size)) left += size;
+    }
+    for (const size of sizes) {
+      while (right - size >= left && right - delta - size >= left &&
+        text.slice(right - size, right) === old.slice(right - delta - size, right - delta)) right -= size;
+    }
     for (let i = left - 1; i > 0; i--) {
       if (text[i] === "\n" && ".!?".includes(text[i - 1])) { start = i + 1; break; }
     }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.6
+
+- Reduce repeated local sentence preparation while editing and moving the caret in long drafts.
+- Reuse exact-field sentence segmentation only while that field remains current.
+- Retry a transient tweet rewrite failure explicitly without changing the original draft.
+
 ## 0.4.5
 
 - Reduce correction lookup work when moving the caret in long rich-text drafts.

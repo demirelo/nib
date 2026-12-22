@@ -25,6 +25,7 @@ struct Tests {
                "tests start with no model server, dictionary or instructions")
         expect(ProofConfig.appDomain == "com.nib.desktop", "settings come from the Mac app's domain")
         liveIssues()
+        retainedSentences()
         correctionCarets()
         setupGuide()
         menuStatus()
@@ -53,6 +54,57 @@ struct Tests {
         print("\(passed) passed, \(failures) failed")
         if harmful > 0 { print("Scoring failed: \(harmful) false alarms or harmful changes") }
         exit(failures == 0 && harmful == 0 ? 0 : 1)
+    }
+
+    /// Made-up fields only: no app is read.
+    static func retainedSentences() {
+        let element = AXUIElementCreateApplication(getpid())
+        func field(_ text: String, caret: Int = 0, pid: pid_t = getpid(), element other: AXUIElement? = nil) -> Field {
+            Field(pid: pid, element: other ?? element, text: text, caret: caret)
+        }
+        var splits = 0
+        func split(_ text: String) -> [RetainedSentences.Sentence] {
+            splits += 1
+            return ProofEngine.sentences(in: text).map { (range: $0.range, text: $0.text, before: nil) }
+        }
+        let start = field("I saw teh caf\u{E9}. It was open.")
+        func filled() -> RetainedSentences {
+            var kept = RetainedSentences()
+            _ = kept.sentences { split(start.text) }
+            return kept
+        }
+
+        var kept = filled()
+        kept.fieldChanged(from: start, to: field(start.text, caret: 5))
+        let moved = kept.sentences { split(start.text) }
+        expect(splits == 1 && moved.map { $0.text } == ["I saw teh caf\u{E9}.", "It was open."],
+               "a caret move reuses the sentences")
+        let edited = field("It is shut.")
+        kept.fieldChanged(from: start, to: edited)
+        let fresh = kept.sentences { split(edited.text) }
+        expect(splits == 2 && fresh.map { $0.text } == ["It is shut."], "an edit splits the new text")
+
+        let changes: [(name: String, next: Field?)] = [
+            ("one more letter", field(start.text + "x")),
+            ("the same letters in other UTF-16 units", field("I saw teh cafe\u{301}. It was open.")),
+            ("a no-break space", field("I saw teh caf\u{E9}.\u{A0}It was open.")),
+            ("another app", field(start.text, pid: getpid() + 1)),
+            ("another element", field(start.text, element: AXUIElementCreateSystemWide())),
+            ("no field", nil)
+        ]
+        for change in changes {
+            var kept = filled()
+            kept.fieldChanged(from: start, to: change.next)
+            expect(kept.list == nil, "\(change.name) wipes the kept sentences, also when nobody asks for new ones")
+        }
+
+        var empty = RetainedSentences()
+        empty.fieldChanged(from: nil, to: start)
+        empty.fieldChanged(from: start, to: field(start.text, caret: 5))
+        expect(empty.list == nil, "following the field keeps nothing until sentences are needed")
+        var noKnownAnswers = filled()
+        noKnownAnswers.removeAll()
+        expect(noKnownAnswers.list == nil, "empty memo can release retained sentences even with unchanged field")
     }
 
     /// Use real UTF-16 ranges as reported by Accessibility. No other app or model is needed.

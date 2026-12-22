@@ -51,15 +51,23 @@ extension Desktop {
             completion = nil
             hidePanel()
         }
+        // Shared with the evaluation, and with later caret moves. Without known answers, only the evaluation needs them.
+        let segmented: [RetainedSentences.Sentence]?
+        if memo.isEmpty {
+            retainedSentences.removeAll()
+            segmented = nil
+        } else {
+            segmented = retainedSentences.sentences { sentences(of: field) }
+        }
         // Known answers show at once, so underlines do not blink on every key press.
-        issues = knownIssues(in: field)
+        issues = knownIssues(in: field, segmented: segmented)
         refreshOverlay(field)
         generation += 1
         let run = generation
         pending = Task { [weak self] in
             if textChanged { try? await Task.sleep(for: .milliseconds(700)) }
             guard !Task.isCancelled, let self else { return }
-            await evaluate(field, run: run)
+            await evaluate(field, run: run, segmented: segmented)
         }
     }
 
@@ -92,10 +100,11 @@ extension Desktop {
     }
 
     /// Issues that earlier checks already found. The sentence at the caret is left out: it is being typed.
-    private func knownIssues(in field: Field) -> [Issue] {
+    private func knownIssues(in field: Field,
+                             segmented: [(range: NSRange, text: String, before: String?)]? = nil) -> [Issue] {
         guard !memo.isEmpty else { return [] }
         let extra = appInstructions(for: field.pid)
-        return sentences(of: field).compactMap { sentence in
+        return (segmented ?? sentences(of: field)).compactMap { sentence in
             guard gap(sentence.range, to: field.caret) > 0, !dismissed.contains(sentence.text),
                   let known = memo[memoKey(sentence.text, before: sentence.before, extra: extra)] else { return nil }
             let draft = Draft(pid: field.pid, element: field.element, range: sentence.range, text: sentence.text, atCaret: false)
@@ -106,10 +115,11 @@ extension Desktop {
     }
 
     /// Checks the field. The sentence at the caret comes first, then the others, nearest first.
-    private func evaluate(_ field: Field, run: Int) async {
+    private func evaluate(_ field: Field, run: Int,
+                          segmented: [(range: NSRange, text: String, before: String?)]? = nil) async {
         let caret = field.caret
         let extra = appInstructions(for: field.pid)
-        let all = sentences(of: field).filter { !dismissed.contains($0.text) }
+        let all = (segmented ?? sentences(of: field)).filter { !dismissed.contains($0.text) }
             .sorted { gap($0.range, to: caret) < gap($1.range, to: caret) }.prefix(80)
         var found: [Int: Issue] = [:]
         func issue(_ sentence: (range: NSRange, text: String, before: String?), _ fix: String) -> Issue {

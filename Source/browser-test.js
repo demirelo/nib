@@ -88,6 +88,7 @@ expect(fixes("Lass uns vielleicht.").length === 0, "short German sentence");
 expect(fixes("Merci beaucoup pour votre réponse rapide, je vous appelle demain.").length === 0, "French text");
 expect(fixes("Gracias por tu ayuda con el proyecto, nos vemos el lunes.").length === 0, "Spanish text");
 expect(fixes("Lass uns vielleicht morgen telefonieren. I recieved the report.").join() === "recieved>received", "mixed languages: English sentence still checked");
+expect(fixes("We walked home. Lass uns vielleicht morgen telefonieren. I recieved the report. We left at noon.").join() === "recieved>received", "language filtering preserves the sole finding among clean multilingual sentences");
 expect(fixes("I recieved teh report form him and it was vrey good.").length >= 3, "English with several typos stays English");
 expect(nibLanguage("Wir sind kurz vor dem Release.") === "other" && nibLanguage("We are close to the release.") === "en", "language of a sentence");
 
@@ -205,6 +206,26 @@ expect(all.every(s => draft.slice(s.start, s.end) === s.text), "sentence offsets
   }
   edit("", "clear the draft");
   globalThis.nibCheck = original;
+}
+
+{
+  const { isDeepStrictEqual } = require("node:util");
+  const ignored = new Set(), personal = new Set();
+  const a = "Here are the notes.\n".repeat(200), b = "I recieved your report.\n".repeat(180);
+  let previous;
+  for (const [label, text] of [
+    ["large baseline", a + "We are ready.\n" + b],
+    ["large middle insert", a + "We are 😄 ready.\n" + b],
+    ["large repeated suffix", a + "We are 😄 not yet ready.\n" + b],
+    ["large tail append", a + "We are 😄 not yet ready.\n" + b + "We recieved it."],
+    ["large tail truncate", a + "We are 😄 not yet ready.\n" + b + "We recieved"],
+    ["large middle delete", a + b]
+  ]) {
+    previous = nibCheckDraft(text, true, ignored, personal, previous);
+    const sentences = nibSentences(text);
+    expect(isDeepStrictEqual(previous.sentences, sentences) &&
+      isDeepStrictEqual(previous.issues, nibCheck(text, true, ignored, personal, sentences)), label);
+  }
 }
 
 // Google Docs: the address of the text of a document comes from the path of its page.

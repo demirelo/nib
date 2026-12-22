@@ -124,6 +124,25 @@
     // Pointer users keep writing in the composer. Keyboard users enter the preview directly.
     if (event.detail === 0) focusPanel();
     position();
+    await requestTweet(request);
+  }
+
+  async function retryTweet(event, request) {
+    if (!event.isTrusted || !request.retryable) return;
+    if (!sameTweet(request)) {
+      if (tweetPreview === request) { tweetPreview = null; open = false; update(); }
+      return;
+    }
+    request.retryable = false;
+    request.message = "Rewriting tweet…";
+    // A focused Retry will be hidden while waiting; keep focus inside the preview.
+    if (request.retryButton.matches(":focus")) focusPanel();
+    renderPanel();
+    position();
+    await requestTweet(request);
+  }
+
+  async function requestTweet(request) {
     let response;
     try { response = await chrome.runtime.sendMessage({ type: "nib:tweet", text: request.text }); } catch { /* helper offline */ }
     if (!sameTweet(request)) {
@@ -141,7 +160,10 @@
         busy: "Your Mac is finishing another tweet. Try again in a moment.",
         timeout: "The model took too long. You can try again."
       };
-      request.message = messages[response?.status] ?? "Could not reach Nib. Check the browser connection in the Mac app.";
+      const status = response?.status;
+      request.message = Object.hasOwn(messages, status) ? messages[status] :
+        "Could not reach Nib. Check the browser connection in the Mac app.";
+      request.retryable = !response || status === "disconnected" || status === "busy" || status === "timeout";
     }
     renderPanel();
     position();
@@ -582,11 +604,13 @@
         heading.append(makeElement("strong", "", "Tweet rewrite"), makeButton("Cancel", "minor", closePanel));
         request.statusNode = makeElement("p", "tweet-preview");
         request.statusNode.setAttribute("role", "status");
+        request.retryButton = makeButton("Retry", "minor", event => retryTweet(event, request));
         request.useButton = makeButton("Use tweet", "fix", event => useTweet(event, request));
-        panel.replaceChildren(heading, request.statusNode, request.useButton);
+        panel.replaceChildren(heading, request.statusNode, request.retryButton, request.useButton);
       }
       const text = request.result ?? request.message;
       if (request.statusNode.textContent !== text) request.statusNode.textContent = text;
+      request.retryButton.hidden = !request.retryable;
       request.useButton.hidden = !request.result;
       return;
     }

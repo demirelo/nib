@@ -4,7 +4,7 @@
 
 **Nib checks grammar and spelling on your Mac.** It works in Mac apps and Chromium browsers. No account, cloud service or subscription required.
 
-[**Download Nib 0.4.5 for Mac**](https://github.com/demirelo/nib/releases/download/v0.4.5/Nib-0.4.5.dmg) · [Install](#install) · [Update](#update) · [Release notes](https://github.com/demirelo/nib/releases/tag/v0.4.5)
+[**Download Nib 0.4.6 for Mac**](https://github.com/demirelo/nib/releases/download/v0.4.6/Nib-0.4.6.dmg) · [Install](#install) · [Update](#update) · [Release notes](https://github.com/demirelo/nib/releases/tag/v0.4.6)
 
 Requires an Apple silicon Mac with macOS 26 or later.
 
@@ -31,7 +31,7 @@ Type a sentence and pause. Click a suggestion to apply it. In Mac apps, you can 
 
 ## Install
 
-Open [Nib-0.4.5.dmg](https://github.com/demirelo/nib/releases/download/v0.4.5/Nib-0.4.5.dmg). Drag **Nib** to **Applications**, then open it from there.
+Open [Nib-0.4.6.dmg](https://github.com/demirelo/nib/releases/download/v0.4.6/Nib-0.4.6.dmg). Drag **Nib** to **Applications**, then open it from there.
 
 **Having trouble opening Nib?** Apple has not notarized this build. If macOS says it cannot verify Nib, click **Done**. If you trust the download, double-click **Privacy & Security** in the installer and click **Open Anyway** next to Nib. See [Apple’s first-launch guidance](https://support.apple.com/en-us/102445).
 

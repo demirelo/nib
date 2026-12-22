@@ -266,7 +266,55 @@ try {
   await click("Cancel");
   await click("✓received");
   assert.equal(await page.locator("#post").innerText(), reply.replace("recieved", "received"));
-  console.log("X composer detection, accept, cancel, undo, stale drafts and exclusions passed.");
+  await page.goto("https://x.com/home");
+  await page.locator("#post").click();
+  await request(12);
+  await respond({ status: "busy" });
+  await at("Retry");
+  await absent(use);
+  assert.equal((await requests()).length, 12, "transient failure does not resend automatically");
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("DOM.enable");
+  async function retryBackendNode() {
+    const { nodes } = await cdp.send("Accessibility.getFullAXTree");
+    return nodes.find(({ role, name }) => role?.value === "button" && name?.value === "Retry")?.backendDOMNodeId;
+  }
+  const initialRetry = await retryBackendNode();
+  assert.ok(initialRetry, "Retry must appear in the accessibility tree");
+  const { object } = await cdp.send("DOM.resolveNode", { backendNodeId: initialRetry });
+  await cdp.send("Runtime.callFunctionOn", {
+    objectId: object.objectId, functionDeclaration: "function () { this.click(); }"
+  });
+  await delay(450);
+  assert.equal((await requests()).length, 12, "a scripted click must not resend");
+  await click("Retry");
+  let retried = await until(async () => (await requests())[12], "pointer retry");
+  assert.equal(retried.text.trim(), draft);
+  await absent("Retry");
+  await respond({ status: "timeout" });
+  await at("Retry");
+  const keyboardRetry = await retryBackendNode();
+  assert.ok(keyboardRetry);
+  await cdp.send("DOM.focus", { backendNodeId: keyboardRetry });
+  await page.keyboard.press("Enter");
+  retried = await until(async () => (await requests())[13], "keyboard retry");
+  assert.equal(retried.text.trim(), draft);
+  assert.equal((await overlay()).focusedButton, "Cancel", "focus stays in preview while retry is pending");
+  await cdp.detach();
+  await respond({ status: "invalid" });
+  await until(async () => (await overlay()).status.includes("cannot be rewritten"), "permanent failure");
+  await absent("Retry");
+  assert.equal(await page.locator("#post").innerText(), draft, "retry never applies changes by itself");
+  assert.equal(await page.evaluate(() => window.posts), 0);
+  await click("Cancel");
+
+  await request(15);
+  await respond({ status: "disconnected" });
+  await at("Retry");
+  await page.locator("#post").fill("An edited draft.");
+  await absent("Retry");
+  assert.equal((await requests()).length, 15, "editing dismisses Retry without resending");
+  console.log("X composer detection, accept, cancel, undo, stale drafts, exclusions and manual Retry passed.");
 } finally {
   await context?.close();
   await rm(profile, { recursive: true, force: true });

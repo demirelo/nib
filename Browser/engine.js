@@ -486,7 +486,9 @@ globalThis.nibCheck = (() => {
       accepted.push(issue);
     }
     sentences ??= globalThis.nibSentences ? nibSentences(text) : [{ start: 0, end: text.length, text }];
-    const foreign = sentences.filter(sentence => language(sentence.text) === "other");
+    // Skip language classification unless this sentence overlaps an accepted finding.
+    const foreign = sentences.filter(sentence =>
+      occupied.subarray(sentence.start, sentence.end).includes(1) && language(sentence.text) === "other");
     return accepted
       .filter(issue => !foreign.some(sentence => issue.start < sentence.end && issue.end > sentence.start))
       .sort((a, b) => a.start - b.start);

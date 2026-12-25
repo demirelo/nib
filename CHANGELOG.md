@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The browser extension no longer marks correct text such as “The people who love it are happy” and “He gave her her book.”
+
 ## 0.4.6
 
 - Reduce repeated local sentence preparation while editing and moving the caret in long drafts.

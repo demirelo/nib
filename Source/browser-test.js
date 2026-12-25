@@ -53,6 +53,11 @@ expect(fixes("See https://exmaple.com/recieve now.").length === 0, "links are pr
 expect(fixes("Mail recieve@exmaple.com now.").length === 0, "emails are protected");
 expect(fixes("Run `recieve` now.").length === 0, "inline code is protected");
 expect(fixes("The the cat sat.").join() === "The the>The", "repeated word");
+for (const correct of ["The people who love it are happy.", "Those who know this are here.", "He gave her her book."]) {
+  expect(fixes(correct).length === 0, "no mark on correct text: " + correct);
+}
+expect(fixes("I think that it are late.").join() === "it are>it is", "agreement directly after that");
+expect(fixes("I saw her her.").join() === "her her>her", "repeated her at the end of a sentence");
 expect(fixes("I recieved #teh from @adress.").join() === "recieved>received", "fix only the prose beside a hashtag and a handle");
 expect(fixes("I recieved teh file from /tmp/teh and saved it as teh.txt.").join() === "recieved>received,teh>the",
   "keep file names and paths intact while fixing the surrounding prose");

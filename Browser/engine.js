@@ -188,6 +188,12 @@ globalThis.nibCheck = (() => {
     return !/\b(?:and|or|nor|of|like|unlike|to|from|with|without|for|by|on|among|between|about|against|beside|near|behind|including|except)\s+$/i.test(before(match, text));
   }
 
+  function objectOfClause(match, text) {
+    // "The people who love it are happy." The verb belongs to "people". A pronoun directly after
+    // "that" or "which" is a subject: "I think that it are".
+    return /\b(?:who|that|which|whom)\s+[^.!?;:,\n]*\w\s+$/i.test(before(match, text));
+  }
+
   function haveAgreement(match, text) {
     const prefix = before(match, text);
     if (!singleSubject(match, text) || /\b(?:does|did|do|could|would|should|must|may|might|will|shall|can)(?:n['’]t)?\s+$/i.test(prefix)) return false;
@@ -221,6 +227,8 @@ globalThis.nibCheck = (() => {
     ["repeated", "Grammar", /\b([a-z]+)([ \t]+)\1\b/gi,
       "This word appears twice in a row.", m => [m[1]], (m, text) =>
         !/^(had|that|very|really|so|bye|no|yes|never)$/i.test(m[1]) &&
+        // "He gave her her book."
+        !(/^her$/i.test(m[1]) && /^\s+[a-z]/i.test(text.slice(m.index + m[0].length))) &&
         !(/^(?:is|was)$/i.test(m[1]) && /\b(?:what|how) \w+ $/i.test(before(m, text)))],
     ["modal-have", "Grammar", /\b(could|should|would|might|must) of\b/gi,
       "Use “have” after a modal verb here.", m => [m[1] + " have"], (m, text) =>
@@ -229,7 +237,8 @@ globalThis.nibCheck = (() => {
     ["then-than", "Grammar", /\b(more|less|fewer|rather|better|worse|greater|higher|lower|longer|shorter) then\b(?=[ \t]+(?:a|an|the|[0-9]+|you|me|us|them|we|they|he|she|it|expected|before)\b)/gi,
       "Use “than” to make a comparison.", m => [m[1] + " than"]],
     ["singular-be", "Grammar", /\b(he|she|it|this) are\b/gi,
-      "Check whether the verb agrees with the singular subject.", m => [m[1] + " is"], singleSubject],
+      "Check whether the verb agrees with the singular subject.", m => [m[1] + " is"], (m, text) => singleSubject(m, text) &&
+        !(/^(?:it|this)$/i.test(m[1]) && objectOfClause(m, text))],
     ["plural-be", "Grammar", /\b(we|they|you|these|those) (is|was)\b/gi,
       "Check whether the verb agrees with the subject.", m => [m[1] + (m[2].toLowerCase() === "is" ? " are" : " were")], singleSubject],
     ["first-be", "Grammar", /\bI (is|are)\b/gi,
